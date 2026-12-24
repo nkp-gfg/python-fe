@@ -5,6 +5,7 @@ Provides both synchronous (small) and async (Celery) comparison modes.
 
 import uuid
 import logging
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
@@ -15,6 +16,12 @@ from backend.api.redis_client import create_job, get_job
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/compare", tags=["comparison"])
 
+COMPARISON_JOB_TYPES = frozenset({"comparison", "pnr_comparison"})
+
+
+def _comparison_poll_url(job_id: str) -> str:
+    return f"/compare/jobs/{job_id}"
+
 
 # ── Response models ───────────────────────────────────────────────────────
 
@@ -24,6 +31,26 @@ class ComparisonJobAccepted(BaseModel):
     message: str
     pollUrl: str
     sseUrl: str
+
+
+class ComparisonJobStatus(BaseModel):
+    """Current state of a background comparison job.
+
+    ``results`` holds the comparison report object written by the worker,
+    not the per-flight list used by ingestion jobs.
+    """
+
+    jobId: str
+    jobType: str
+    status: Literal["accepted", "running", "completed", "failed"]
+    flightsQueued: int
+    flightsProcessed: int
+    submittedAt: str
+    startedAt: str | None = None
+    completedAt: str | None = None
+    results: dict[str, Any] | None = None
+    error: str | None = None
+    progress: dict[str, Any] | None = None
 
 
 # ── Synchronous endpoints (small result sets) ────────────────────────────
@@ -117,7 +144,7 @@ async def compare_flights_async(
         "jobId": job_id,
         "status": "accepted",
         "message": f"Flight comparison job submitted for {date}",
-        "pollUrl": f"/flights/ingest/jobs/{job_id}",
+        "pollUrl": _comparison_poll_url(job_id),
         "sseUrl": f"/events/jobs/{job_id}",
     }
 
@@ -137,17 +164,17 @@ async def compare_pnr_async(
         "jobId": job_id,
         "status": "accepted",
         "message": f"PNR comparison job submitted for {date}",
-        "pollUrl": f"/flights/ingest/jobs/{job_id}",
+        "pollUrl": _comparison_poll_url(job_id),
         "sseUrl": f"/events/jobs/{job_id}",
     }
 
 
-# ── Job status (shared with ingestion) ────────────────────────────────────
+# ── Job status ────────────────────────────────────────────────────────────
 
-@router.get("/jobs/{job_id}")
+@router.get("/jobs/{job_id}", response_model=ComparisonJobStatus)
 async def get_comparison_job(job_id: str):
     """Get the status of a comparison job."""
     job = get_job(job_id)
-    if job is None:
+    if job is None or job.get("jobType") not in COMPARISON_JOB_TYPES:
         raise HTTPException(status_code=404, detail="Job not found")
     return job

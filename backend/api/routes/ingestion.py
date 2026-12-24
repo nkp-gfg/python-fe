@@ -231,8 +231,12 @@ async def ingest_batch(payload: SabreBatchRequest):
 
 @router.get("/ingest/jobs/{job_id}", response_model=SabreJobStatus)
 async def get_job_status(job_id: str):
-    """Poll the status of a background ingestion job (from Redis)."""
+    """Poll the status of a background ingestion job (from Redis).
+
+    Comparison jobs share the job store but store a report object in
+    ``results``; they are polled at GET /compare/jobs/{job_id}.
+    """
     job = get_job(job_id)
-    if job is None:
+    if job is None or job.get("jobType", "ingestion") != "ingestion":
         raise HTTPException(status_code=404, detail="Job not found")
     return job
