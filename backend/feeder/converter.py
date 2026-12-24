@@ -303,7 +303,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
         passengers.append({
             "lastName": name.get("LastName", ""),
             "firstName": name.get("FirstName", ""),
-            "pnr": (p.get("PNRLocator") or {}).get("#text", "") if isinstance(p.get("PNRLocator"), dict) else str(p.get("PNRLocator", "")),
+            "pnr": (p.get("PNRLocator") or {}).get("#text", "") if isinstance(p.get("PNRLocator"), dict) else str(p.get("PNRLocator") or ""),
             "passengerId": p.get("PassengerID", ""),
             "lineNumber": _safe_int(p.get("LineNumber")),
             "priorityCode": p.get("PriorityCode", ""),
@@ -311,7 +311,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "desiredBookingClass": p.get("DesiredBookingClass", ""),
             "cabin": p.get("Cabin", ""),
             "seat": p.get("Seat", ""),
-            "destination": p.get("Destination", ""),
+            "destination": p.get("Destination") or "",
             "passengerType": p.get("PassengerType", ""),
             "isStandby": p.get("PassengerType", "") == "S",
             "corpId": p.get("CorpID", ""),

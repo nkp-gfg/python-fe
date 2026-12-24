@@ -302,6 +302,16 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
                 new_value=a.get("seat"),
             ))
 
+        # Destination change (passenger rerouted to a different arrival city)
+        if b.get("destination") != a.get("destination"):
+            changes.append(_make_change(
+                flight_info, "DESTINATION_CHANGE", before_id, after_id,
+                passenger=a,
+                field="destination",
+                old_value=b.get("destination"),
+                new_value=a.get("destination"),
+            ))
+
         # Bag count change
         if b.get("bagCount") != a.get("bagCount"):
             changes.append(_make_change(
