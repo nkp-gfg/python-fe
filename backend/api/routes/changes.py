@@ -456,6 +456,7 @@ def _categorize_event(change_type: str) -> str:
         "GATE_CHANGE": "flight",
         "TERMINAL_CHANGE": "flight",
         "BOARDING_TIME_CHANGE": "flight",
+        "DELAY": "flight",
         "JUMPSEAT_CHANGE": "flight",
         "COUNT_CHANGE": "capacity",
         "RESERVATION_ADDED": "reservation",
@@ -508,6 +509,10 @@ def _describe_event(change: dict) -> str:
 
     if change_type == "BOARDING_TIME_CHANGE":
         return f"Boarding time updated: {new_val}"
+
+    if change_type == "DELAY":
+        label = "arrival" if change.get("field") == "schedule.estimatedArrival" else "departure"
+        return f"Estimated {label} changed: {old_val or 'none'} → {new_val or 'none'}"
 
     if change_type == "PRIORITY_CHANGE":
         event = metadata.get("event", "")
@@ -737,7 +742,7 @@ def get_activity_feed(
             "boarding": ["BOARDED"],
             "checkin": ["CHECKED_IN"],
             "upgrade": ["CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"],
-            "flight": ["STATUS_CHANGE", "GATE_CHANGE", "TERMINAL_CHANGE"],
+            "flight": ["STATUS_CHANGE", "GATE_CHANGE", "TERMINAL_CHANGE", "DELAY"],
             "standby": ["PRIORITY_CHANGE"],
             "seat": ["SEAT_CHANGE"],
             "booking": ["PASSENGER_ADDED", "PASSENGER_REMOVED"],

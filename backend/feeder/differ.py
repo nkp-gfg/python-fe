@@ -136,6 +136,20 @@ def diff_flight_status(before_snap, after_snap, flight_info):
             new_value=after_boarding.get("time"),
         ))
 
+    # Estimated departure/arrival slips
+    before_schedule = before.get("schedule") or {}
+    after_schedule = after.get("schedule") or {}
+    for key in ("estimatedDeparture", "estimatedArrival"):
+        old_est = before_schedule.get(key) or ""
+        new_est = after_schedule.get(key) or ""
+        if old_est != new_est:
+            changes.append(_make_change(
+                flight_info, "DELAY", before_id, after_id,
+                field=f"schedule.{key}",
+                old_value=old_est,
+                new_value=new_est,
+            ))
+
     # Jump seat changes
     before_js = before.get("jumpSeat", {})
     after_js = after.get("jumpSeat", {})
