@@ -14,7 +14,7 @@ import { buildHistoryStackedAreaOption, buildHorizontalBarOption } from "@/compo
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EChart } from "@/components/ui/echarts";
-import { cn } from "@/lib/utils";
+import { cn, formatSnapshotDeltaValue } from "@/lib/utils";
 
 type HistorySeriesPoint = {
   key: string;
@@ -134,6 +134,17 @@ export function HistoryOverview({
       })
     : [];
   const numericDiffs = changedDeltaRows.filter((row) => typeof row.diff === "number");
+  const comparedFieldGroups = compareData
+    ? Object.entries(compareData.types)
+        .filter(([, result]) => result.available)
+        .map(([type, result]) => ({
+          type,
+          fields: result.comparedFields ?? Object.keys(result.deltas ?? {}),
+        }))
+    : [];
+  const unavailableTypes = compareData
+    ? Object.entries(compareData.types).filter(([, result]) => !result.available).map(([type]) => type)
+    : [];
 
   return (
     <div className="space-y-4">
@@ -189,7 +200,22 @@ export function HistoryOverview({
                   Changed Fields
                 </div>
                 {changedDeltaRows.length === 0 ? (
-                  <div className="text-sm text-emerald-500">Selected snapshot matches the latest values.</div>
+                  <div className="space-y-2 text-xs">
+                    <div className="text-sm text-emerald-500">
+                      {comparedFieldGroups.length === 0
+                        ? "No snapshot types could be compared."
+                        : "Selected snapshot matches the latest values for these compared fields:"}
+                    </div>
+                    {comparedFieldGroups.map((group) => (
+                      <div key={group.type}>
+                        <span className="font-medium">{group.type}:</span>{" "}
+                        <span className="text-muted-foreground">{group.fields.join(", ")}</span>
+                      </div>
+                    ))}
+                    {unavailableTypes.length > 0 ? (
+                      <div className="text-amber-500">Not compared: {unavailableTypes.join(", ")}</div>
+                    ) : null}
+                  </div>
                 ) : (
                   <div className="space-y-2">
                     {changedDeltaRows.slice(0, 12).map((row) => (
@@ -199,7 +225,7 @@ export function HistoryOverview({
                           <div className="text-muted-foreground">{row.type}</div>
                         </div>
                         <div className="text-right tabular-nums">
-                          <div>{String(row.selected)} <span className="text-muted-foreground">→</span> {String(row.latest)}</div>
+                          <div>{formatSnapshotDeltaValue(row.selected)} <span className="text-muted-foreground">→</span> {formatSnapshotDeltaValue(row.latest)}</div>
                           {typeof row.diff === "number" ? (
                             <div className={cn("text-[11px]", row.diff > 0 ? "text-amber-500" : row.diff < 0 ? "text-sky-500" : "text-muted-foreground")}>
                               {row.diff > 0 ? `+${row.diff}` : row.diff}

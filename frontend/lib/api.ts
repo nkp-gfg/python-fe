@@ -5,7 +5,7 @@ import type {
   PassengerListResponse, StandbyListResponse,
   PassengerDetailResponse, ChangeRecord, ChangeSummaryResponse,
   SnapshotMeta, FlightStatusRecord, ReservationsResponse,
-  SnapshotCompareResponse, SnapshotRestoreResponse,
+  SnapshotCompareResponse, SnapshotRestoreRequest, SnapshotRestoreResponse,
   FlightSchedule, ScheduleLookupRequest,
   PassengerTimelineResponse,
   FlightTimelineResponse, ActivityFeedResponse,
@@ -368,12 +368,16 @@ export function restoreSnapshotVersion(
   snapshotSequence: number,
   origin?: string,
   date?: string,
+  request?: SnapshotRestoreRequest,
 ): Promise<SnapshotRestoreResponse> {
   const params = new URLSearchParams();
   if (origin) params.set("origin", origin);
   if (date) params.set("date", date);
   const qs = params.toString() ? `?${params}` : "";
-  return post<SnapshotRestoreResponse>(`/flights/${flightNumber}/snapshots/${snapshotSequence}/restore${qs}`);
+  return post<SnapshotRestoreResponse>(
+    `/flights/${flightNumber}/snapshots/${snapshotSequence}/restore${qs}`,
+    request,
+  );
 }
 
 // --- Reservations ---
