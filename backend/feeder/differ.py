@@ -364,7 +364,7 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
         loyalty_codes = {"FF", "GLD", "SLV", "BLU", "PLT", "DIA"}
         doc_codes = {"DOCS", "DOCA", "DOCV", "DCVI"}
 
-        for code in new_codes:
+        for code in sorted(new_codes):
             if code in loyalty_codes:
                 changes.append(_make_change(
                     flight_info, "LOYALTY_STATUS_ADDED", before_id, after_id,
@@ -379,6 +379,23 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
                     passenger=a,
                     field="editCodes",
                     new_value=code,
+                ))
+
+        for code in sorted(removed_codes):
+            if code in loyalty_codes:
+                changes.append(_make_change(
+                    flight_info, "LOYALTY_STATUS_REMOVED", before_id, after_id,
+                    passenger=a,
+                    field="editCodes",
+                    old_value=code,
+                    metadata={"loyaltyTier": code},
+                ))
+            elif code in doc_codes:
+                changes.append(_make_change(
+                    flight_info, "DOCUMENT_REMOVED", before_id, after_id,
+                    passenger=a,
+                    field="editCodes",
+                    old_value=code,
                 ))
 
     logger.info("Passenger list diff: %d changes detected", len(changes))

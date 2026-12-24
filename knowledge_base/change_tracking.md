@@ -54,7 +54,9 @@ DIFF_FUNCTIONS = {
 | `PRIORITY_CHANGE` | `priorityCode` field differs | event: STANDBY_CLEARED or ADDED_TO_QUEUE |
 | `UPGRADE_CONFIRMED` | `desiredBookingClass` cleared (goal achieved) | — |
 | `LOYALTY_STATUS_ADDED` | New loyalty edit code appears | tier code |
+| `LOYALTY_STATUS_REMOVED` | Loyalty edit code disappears | tier code (oldValue) |
 | `DOCUMENT_ADDED` | New document edit code appears | doc code |
+| `DOCUMENT_REMOVED` | Document edit code disappears | doc code (oldValue) |
 | `COUNT_CHANGE` | adultCount/childCount/infantCount/totalSouls change | — |
 
 ### Reservation Changes (`diff_reservations`)

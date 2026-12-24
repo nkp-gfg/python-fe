@@ -71,6 +71,7 @@ const CHANGE_LABELS: Record<string, string> = {
   PASSENGER_ADDED: "Pax Added", RESERVATION_REMOVED: "Res Removed",
   RESERVATION_ADDED: "Res Added", PASSENGER_REMOVED: "Pax Removed",
   COUNT_CHANGE: "Count Change", LOYALTY_STATUS_ADDED: "Loyalty Added",
+  DOCUMENT_REMOVED: "Doc Removed", LOYALTY_STATUS_REMOVED: "Loyalty Removed",
   PRIORITY_CHANGE: "Priority Change", CLASS_CHANGE: "Class Change",
   CABIN_CHANGE: "Cabin Change", UPGRADE_CONFIRMED: "Upgrade",
   RESERVATION_PARTY_CHANGE: "Party Change", TERMINAL_CHANGE: "Terminal",
