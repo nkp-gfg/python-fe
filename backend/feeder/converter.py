@@ -8,6 +8,7 @@ Handles:
 - Preserving original data under _raw
 """
 
+import copy
 import re
 from datetime import datetime, timezone
 
@@ -812,6 +813,90 @@ def _parse_docs_string(docs_text):
     }
 
 
+def _xml_text(val):
+    if isinstance(val, dict):
+        val = val.get("#text")
+    return "" if val is None else str(val).strip()
+
+
+def _xml_bool(val):
+    return _xml_text(val).lower() in ("true", "1")
+
+
+def _convert_ancillary_itinerary(ancillary_itin_list):
+    """Flatten AncillaryItinInfoList (sibling of PassengerDataResponseList).
+
+    Sabre can return the free baggage allowance and priced excess-baggage
+    products only here, with no segment-level AEDetailsList.
+    """
+    if not isinstance(ancillary_itin_list, dict):
+        return []
+    items = []
+    for itin in _ensure_list(ancillary_itin_list.get("AncillaryItinInfo")):
+        if not isinstance(itin, dict):
+            continue
+        itin_origin = _xml_text(itin.get("Origin"))
+        itin_destination = _xml_text(itin.get("Destination"))
+        for info in _ensure_list(itin.get("AncillaryInfo")):
+            if not isinstance(info, dict):
+                continue
+
+            descriptions = info.get("Descriptions")
+            commercial_name = (
+                _xml_text(descriptions.get("CommercialName"))
+                if isinstance(descriptions, dict) else ""
+            )
+
+            weight_limits = []
+            weight_and_size = info.get("BaggageWeightAndSize")
+            if isinstance(weight_and_size, dict):
+                for weight_info in _ensure_list(weight_and_size.get("WeightInfo")):
+                    if not isinstance(weight_info, dict):
+                        continue
+                    for limit in _ensure_list(weight_info.get("BagWeightLimit")):
+                        weight = _xml_text(limit)
+                        if not weight:
+                            continue
+                        unit = limit.get("@unit", "") if isinstance(limit, dict) else ""
+                        weight_limits.append({"weight": weight, "unit": unit})
+
+            total_price = None
+            price_details = info.get("PriceDetails")
+            if isinstance(price_details, dict) and price_details.get("TotalPrice") is not None:
+                raw_total = price_details["TotalPrice"]
+                total_price = {
+                    "amount": _xml_text(raw_total),
+                    "currency": (
+                        raw_total.get("@currencyCode", "")
+                        if isinstance(raw_total, dict) else ""
+                    ),
+                }
+
+            group_code = _xml_text(info.get("GroupCode"))
+            service_type = _xml_text(info.get("AncillaryServiceType"))
+            # ATPCO service type "A" is the baggage allowance; a priced
+            # baggage product is a charge, never the free allowance.
+            free_allowance = (
+                group_code == "BG"
+                and total_price is None
+                and service_type in ("", "A")
+            )
+
+            items.append({
+                "origin": itin_origin,
+                "destination": itin_destination,
+                "commercialName": commercial_name,
+                "groupCode": group_code,
+                "subCode": _xml_text(info.get("SubCode")),
+                "ancillaryServiceType": service_type,
+                "hardMatch": _xml_bool(info.get("HardMatch")),
+                "freeAllowance": free_allowance,
+                "baggageWeightLimits": weight_limits,
+                "totalPrice": total_price,
+            })
+    return items
+
+
 def convert_passenger_data(raw_data, airline, flight_number, departure_date, origin):
     """Convert GetPassengerDataRS dict into a clean document.
 
@@ -836,6 +921,9 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
         (data.get("PassengerDataResponseList") or {}).get(
             "PassengerDataResponse", [])
     )
+
+    ancillary_itinerary = _convert_ancillary_itinerary(
+        data.get("AncillaryItinInfoList"))
 
     passengers = []
     for pax in pax_response_list:
@@ -1045,6 +1133,7 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
             "docsData": docs_parsed,
             "baggageRoutes": baggage_routes,
             "itinerary": itinerary,
+            "ancillaryItinerary": copy.deepcopy(ancillary_itinerary),
             "requiredInfo": required_info_sum,
             "freeText": free_text_entries,
             "passengerEdits": passenger_edits,
