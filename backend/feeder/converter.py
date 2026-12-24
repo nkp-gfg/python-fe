@@ -37,6 +37,13 @@ def _safe_int(val, default=0):
         return default
 
 
+def _text(val):
+    """Element text as a string; xmltodict yields a dict when the element has attributes."""
+    if isinstance(val, dict):
+        val = val.get("#text")
+    return "" if val is None else str(val)
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -694,6 +701,27 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                 "isoCountry": pos_source.get("@ISOCountry", ""),
             }
 
+        # Teletype bookings carry the selling system's own record under POS/Source
+        tty_record_locator = {
+            "crsCode": "",
+            "recordLocator": "",
+            "agencyId": "",
+            "iataNumber": "",
+        }
+        tty = next(
+            (t for src in _ensure_list(pos_source) if isinstance(src, dict)
+             for t in _ensure_list(src.get("TTYRecordLocator"))
+             if isinstance(t, dict)),
+            None,
+        )
+        if tty:
+            tty_record_locator = {
+                "crsCode": _text(tty.get("CRSCode")),
+                "recordLocator": _text(tty.get("RecordLocator")),
+                "agencyId": _text(tty.get("AgencyId")),
+                "iataNumber": _text(tty.get("IataNumber")),
+            }
+
         # Form of Payment from OpenReservationElements
         form_of_payment = ""
         ore = inner.get("OpenReservationElements", {})
@@ -721,6 +749,7 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
             "flightsRangeStart": flights_range_start,
             "flightsRangeEnd": flights_range_end,
             "pointOfSale": point_of_sale,
+            "teletypeRecordLocator": tty_record_locator,
             "formOfPayment": form_of_payment,
             "passengers": passengers,
             "segments": segments,
