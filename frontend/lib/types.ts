@@ -642,6 +642,19 @@ export interface RequiredInfo {
   freeText: string;
 }
 
+export interface AncillaryItineraryItem {
+  origin: string;
+  destination: string;
+  commercialName: string;
+  groupCode: string;
+  subCode: string;
+  ancillaryServiceType: string;
+  hardMatch: boolean;
+  freeAllowance: boolean;
+  baggageWeightLimits: { weight: string; unit: string }[];
+  totalPrice: { amount: string; currency: string } | null;
+}
+
 export interface ItinerarySegment {
   segmentId: string;
   airline: string;
@@ -712,6 +725,7 @@ export interface DetailedPassenger {
   docsData: DocsData;
   baggageRoutes: BaggageRoute[];
   itinerary: ItinerarySegment[];
+  ancillaryItinerary: AncillaryItineraryItem[];
   requiredInfo: RequiredInfo[];
   freeText: FreeTextEntry[];
   passengerEdits: PassengerEditEntry[];

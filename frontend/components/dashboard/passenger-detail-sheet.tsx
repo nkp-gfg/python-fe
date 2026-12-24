@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { fetchPassengerDetail } from "@/lib/api";
 import type {
+  AncillaryItineraryItem,
   DetailedPassenger,
   ItinerarySegment,
   DocsData,
@@ -272,6 +273,61 @@ function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
   );
 }
 
+function formatWeightLimits(item: AncillaryItineraryItem): string {
+  return item.baggageWeightLimits.map((w) => `${w.weight} ${w.unit}`.trim()).join(" / ");
+}
+
+function BaggageAllowanceSection({ items }: { items: AncillaryItineraryItem[] }) {
+  const allowances = items.filter((i) => i.freeAllowance);
+  const excess = items.filter((i) => !i.freeAllowance && i.groupCode === "BG" && i.totalPrice);
+  if (allowances.length === 0 && excess.length === 0) return null;
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm flex items-center gap-2">
+          <Luggage className="h-4 w-4 text-muted-foreground" />
+          Baggage Allowance &amp; Excess Rates
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {allowances.map((a, i) => (
+          <div key={`free-${i}`} className="flex items-center gap-2 rounded-md border border-emerald-300 p-2 text-xs">
+            <Badge variant="outline" className="text-[10px] border-emerald-300 text-emerald-600">Free allowance</Badge>
+            <span className="font-medium">{formatWeightLimits(a) || a.commercialName}</span>
+            <span className="text-muted-foreground">{a.origin}→{a.destination}</span>
+            {a.hardMatch && <Badge variant="secondary" className="ml-auto text-[9px] px-1">Hard match</Badge>}
+          </div>
+        ))}
+        {excess.length > 0 && (
+          <Table>
+            <TableHeader>
+              <TableRow className="bg-muted/30">
+                <TableHead>Product</TableHead>
+                <TableHead>Route</TableHead>
+                <TableHead>Weight</TableHead>
+                <TableHead>Price</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {excess.map((e, i) => (
+                <TableRow key={`excess-${i}`}>
+                  <TableCell className="text-xs">
+                    {e.commercialName || e.subCode}
+                    <span className="ml-1 font-mono text-[10px] text-muted-foreground">{e.subCode}</span>
+                  </TableCell>
+                  <TableCell className="text-xs">{e.origin}→{e.destination}</TableCell>
+                  <TableCell className="text-xs">{formatWeightLimits(e) || "—"}</TableCell>
+                  <TableCell className="text-xs">{e.totalPrice?.amount} {e.totalPrice?.currency}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 function TimaticSection({ entries }: { entries: TimaticEntry[] }) {
   if (entries.length === 0) return null;
   return (
@@ -516,6 +572,7 @@ function PassengerDetailContent({
         </TabsContent>
 
         <TabsContent value="baggage" className="mt-4 space-y-4">
+          <BaggageAllowanceSection items={pax.ancillaryItinerary ?? []} />
           <BaggageSection passenger={pax} />
         </TabsContent>
 
