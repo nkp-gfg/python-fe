@@ -37,6 +37,9 @@ SESSION_CREATE = """<?xml version="1.0" encoding="UTF-8"?>
     </soapenv:Body>
 </soapenv:Envelope>"""
 
+# soapAction from sabre_docs/SessionCloseRQ/SessionCloseRQ.wsdl
+SESSION_CLOSE_SOAP_ACTION = "OTA"
+
 SESSION_CLOSE = """<?xml version="1.0" encoding="UTF-8"?>
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"
                   xmlns:eb="http://www.ebxml.org/namespaces/messageHeader"
@@ -59,7 +62,11 @@ SESSION_CLOSE = """<?xml version="1.0" encoding="UTF-8"?>
         </wsse:Security>
     </soapenv:Header>
     <soapenv:Body>
-        <SessionCloseRQ xmlns="http://webservices.sabre.com" Version="1.0.0"/>
+        <SessionCloseRQ xmlns="http://www.opentravel.org/OTA/2002/11">
+            <POS>
+                <Source PseudoCityCode="{pseudo_city_code}"/>
+            </POS>
+        </SessionCloseRQ>
     </soapenv:Body>
 </soapenv:Envelope>"""
 
