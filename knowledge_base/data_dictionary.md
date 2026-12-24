@@ -129,6 +129,7 @@ Normalized output of `convert_reservations()`:
 | `createdAt`, `updatedAt` | string |
 | `bookingHeader`, `creationAgent` | string |
 | `pnrSequence`, `pointOfSale` | string |
+| `teletypeRecordLocator` | object (`crsCode`, `recordLocator`, `agencyId`, `iataNumber`; empty strings when the booking has no teletype record) |
 | `formOfPayment` | string |
 | `passengers[]` | array of reservation passengers |
 | `segments[]` | array (codeshare, marriageGroup, eTicket) |

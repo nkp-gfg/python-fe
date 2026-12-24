@@ -178,6 +178,15 @@ class AncillaryServiceEntry(BaseModel):
     subGroupCode: str = ""
 
 
+class TeletypeRecordLocator(BaseModel):
+    """Selling-system record for a teletype booking (Sabre POS/Source/TTYRecordLocator)."""
+
+    crsCode: str = ""
+    recordLocator: str = ""
+    agencyId: str = ""
+    iataNumber: str = ""
+
+
 class ReservationRecord(BaseModel):
     """Single PNR/reservation."""
 
@@ -196,6 +205,8 @@ class ReservationRecord(BaseModel):
     ancillaryServices: list[AncillaryServiceEntry] = Field(
         default_factory=lambda: [])
     receivedFrom: str = ""
+    teletypeRecordLocator: TeletypeRecordLocator = Field(
+        default_factory=TeletypeRecordLocator)
 
 
 class ReservationsResponse(BaseModel):

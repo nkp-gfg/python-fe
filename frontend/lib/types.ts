@@ -934,6 +934,12 @@ export interface Reservation {
     homePseudoCityCode?: string;
     isoCountry?: string;
   };
+  teletypeRecordLocator?: {
+    crsCode: string;
+    recordLocator: string;
+    agencyId: string;
+    iataNumber: string;
+  };
   formOfPayment?: string;
 }
 

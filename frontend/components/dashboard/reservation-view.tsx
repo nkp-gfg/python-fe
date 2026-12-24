@@ -347,6 +347,14 @@ function ReservationCard({
             {r.creationAgent && <span>Channel: {r.creationAgent}</span>}
             {r.pointOfSale?.isoCountry && <span>POS: {r.pointOfSale.isoCountry}</span>}
             {r.pointOfSale?.pseudoCityCode && <span>PCC: {r.pointOfSale.pseudoCityCode}</span>}
+            {r.teletypeRecordLocator?.recordLocator && (
+              <span>
+                Partner PNR: {r.teletypeRecordLocator.crsCode && `${r.teletypeRecordLocator.crsCode}/`}
+                {r.teletypeRecordLocator.recordLocator}
+                {r.teletypeRecordLocator.agencyId && ` · Agency ${r.teletypeRecordLocator.agencyId}`}
+                {r.teletypeRecordLocator.iataNumber && ` · IATA ${r.teletypeRecordLocator.iataNumber}`}
+              </span>
+            )}
           </div>
         </CardContent>
       )}
