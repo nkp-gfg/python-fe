@@ -89,7 +89,7 @@ function PassengerTable({ tree }: { tree: FlightTree }) {
           ))}
           <tr className="bg-muted/30">
             <td className={cn(cell, "font-semibold")}>Total</td>
-            <td className={cn(valCell, "font-bold")}>{v("root")}</td>
+            <td className={cn(valCell, "font-bold")}>{add(v("economy"), v("business"))}</td>
             <td className={valCell}>{add(v("econPassengers"), v("bizPassengers"))}</td>
             <td className={valCell}>{add(v("econStaff"), v("bizStaff"))}</td>
             <td className={valCell}>{add(v("econPaxMale"), v("bizPaxMale"))}</td>
