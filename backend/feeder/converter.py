@@ -293,6 +293,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
         ):
             if isinstance(br, dict):
                 baggage_routes.append({
+                    "passengerId": br.get("PassengerID", ""),
                     "airline": br.get("Airline", ""),
                     "flight": br.get("Flight", ""),
                     "origin": br.get("Origin", ""),
@@ -869,6 +870,7 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
         ):
             baggage_routes.append({
                 "segmentId": br.get("SegmentID", ""),
+                "passengerId": br.get("PassengerID", ""),
                 "airline": br.get("Airline", ""),
                 "flight": br.get("Flight", ""),
                 "operatingAirline": br.get("OperatingAirline", ""),
