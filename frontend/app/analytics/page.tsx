@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { format, subDays, parseISO, parse } from "date-fns";
+import { format, subDays, parseISO } from "date-fns";
+import { calendarDateToLocal, operationsRelativeDates, operationsTodayAsLocalDate } from "@/lib/operations-day";
 import {
   ArrowLeft,
   ArrowRight,
@@ -319,7 +320,7 @@ export default function AnalyticsPage() {
   const urlDestination = searchParams.get("destination") || "";
   const urlDate = searchParams.get("date") || "";
 
-  const defaultTo = new Date();
+  const defaultTo = operationsTodayAsLocalDate();
   const defaultFrom = subDays(defaultTo, 25);
 
   /* ── date state ── */
@@ -362,23 +363,12 @@ export default function AnalyticsPage() {
   }, [flights, dateFromStr, dateToStr]);
 
   /* ── relative date map ── */
-  const relativeDateMap = useMemo(() => {
-    const toIso = (d: Date) => {
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      const dy = String(d.getDate()).padStart(2, "0");
-      return `${y}-${m}-${dy}`;
-    };
-    const now = new Date(); now.setHours(0, 0, 0, 0);
-    const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
-    const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
-    return { yesterday: toIso(yesterday), today: toIso(now), tomorrow: toIso(tomorrow) };
-  }, []);
+  const relativeDateMap = useMemo(() => operationsRelativeDates(), []);
 
   const calendarSelectedDate = useMemo(() => {
     if (dateFilter === "all") return undefined;
     const resolved = (relativeDateMap as Record<string, string>)[dateFilter] ?? dateFilter;
-    return parse(resolved, "yyyy-MM-dd", new Date());
+    return calendarDateToLocal(resolved);
   }, [dateFilter, relativeDateMap]);
 
   const availableDateSet = useMemo(() =>
@@ -399,7 +389,7 @@ export default function AnalyticsPage() {
       .map((item) => {
         const date = relativeDateMap[item.key];
         const count = flightsInRange.filter((f) => f.departureDate === date).length;
-        return { ...item, count };
+        return { ...item, date, count };
       })
       .filter((item) => item.count > 0);
   }, [flightsInRange, relativeDateMap]);
@@ -522,7 +512,7 @@ export default function AnalyticsPage() {
                     </button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start" side="right">
-                    <Calendar mode="single" selected={dateFrom} onSelect={(d) => { if (d) { setDateFrom(d); setFromOpen(false); } }} />
+                    <Calendar mode="single" selected={dateFrom} today={operationsTodayAsLocalDate()} onSelect={(d) => { if (d) { setDateFrom(d); setFromOpen(false); } }} />
                   </PopoverContent>
                 </Popover>
                 <span className="text-[10px] text-muted-foreground">→</span>
@@ -537,7 +527,7 @@ export default function AnalyticsPage() {
                     </button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start" side="right">
-                    <Calendar mode="single" selected={dateTo} onSelect={(d) => { if (d) { setDateTo(d); setToOpen(false); } }} />
+                    <Calendar mode="single" selected={dateTo} today={operationsTodayAsLocalDate()} onSelect={(d) => { if (d) { setDateTo(d); setToOpen(false); } }} />
                   </PopoverContent>
                 </Popover>
               </div>

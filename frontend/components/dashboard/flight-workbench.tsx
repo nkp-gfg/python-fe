@@ -52,7 +52,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { format, parse } from "date-fns";
+import { calendarDateToLocal, operationsRelativeDates } from "@/lib/operations-day";
 import {
   AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogFooter,
   AlertDialogTitle, AlertDialogDescription, AlertDialogAction, AlertDialogCancel,
@@ -335,34 +335,12 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
     return [...new Set((flights ?? []).map((f) => f.status).filter(Boolean))].sort();
   }, [flights]);
 
-  const relativeDateMap = useMemo(() => {
-    const toIsoDate = (date: Date) => {
-      const year = date.getFullYear();
-      const month = String(date.getMonth() + 1).padStart(2, "0");
-      const day = String(date.getDate()).padStart(2, "0");
-      return `${year}-${month}-${day}`;
-    };
-
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-
-    const yesterday = new Date(now);
-    yesterday.setDate(now.getDate() - 1);
-
-    const tomorrow = new Date(now);
-    tomorrow.setDate(now.getDate() + 1);
-
-    return {
-      yesterday: toIsoDate(yesterday),
-      today: toIsoDate(now),
-      tomorrow: toIsoDate(tomorrow),
-    };
-  }, []);
+  const relativeDateMap = useMemo(() => operationsRelativeDates(), []);
 
   const calendarSelectedDate = useMemo(() => {
     if (dateFilter === "all") return undefined;
     const resolved = (relativeDateMap as Record<string, string>)[dateFilter] ?? dateFilter;
-    return parse(resolved, "yyyy-MM-dd", new Date());
+    return calendarDateToLocal(resolved);
   }, [dateFilter, relativeDateMap]);
 
   const quickDateFilterItems = useMemo(() => {
@@ -376,7 +354,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
       .map((item) => {
         const date = relativeDateMap[item.key];
         const count = (flights ?? []).filter((flight) => flight.departureDate === date).length;
-        return { ...item, count };
+        return { ...item, date, count };
       })
       .filter((item) => item.count > 0);
   }, [flights, relativeDateMap]);
