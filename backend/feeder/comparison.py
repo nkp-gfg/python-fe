@@ -16,8 +16,22 @@ from backend.api.postgres import query_all
 logger = logging.getLogger(__name__)
 
 
+DEFAULT_AIRLINE = "GF"
+
+# A flight number and origin are only unique within one carrier.
+FLIGHT_KEY = ["airline", "flightNumber", "origin"]
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _airline(value) -> str:
+    return (str(value).strip().upper() if value else "") or DEFAULT_AIRLINE
+
+
+def _flight_label(row: dict) -> str:
+    return f"{row['airline']}{row['flightNumber']} from {row['origin']}"
 
 
 # ── Data Loaders ──────────────────────────────────────────────────────────
@@ -42,7 +56,7 @@ def load_sabre_flights(date: str, flight_numbers: list[str] | None = None) -> pl
 
     if not flights:
         return pl.DataFrame(schema={
-            "flightNumber": pl.Utf8, "origin": pl.Utf8,
+            "airline": pl.Utf8, "flightNumber": pl.Utf8, "origin": pl.Utf8,
             "sabre_status": pl.Utf8, "sabre_gate": pl.Utf8,
             "sabre_totalPax": pl.Int64, "sabre_checkedIn": pl.Int64,
             "sabre_boarded": pl.Int64, "sabre_lastUpdated": pl.Utf8,
@@ -52,6 +66,7 @@ def load_sabre_flights(date: str, flight_numbers: list[str] | None = None) -> pl
     for f in flights:
         s = f.get("summary") or {}
         rows.append({
+            "airline": _airline(f.get("airline")),
             "flightNumber": f.get("flightNumber", ""),
             "origin": f.get("origin", ""),
             "sabre_status": s.get("status", ""),
@@ -69,6 +84,7 @@ def load_otp_flights(date: str, flight_numbers: list[str] | None = None) -> pl.D
     """Load OTP flight data from PostgreSQL into a Polars DataFrame."""
     sql = """
         SELECT
+            carrier_code,
             flight_number,
             scheduled_origin,
             flight_status,
@@ -94,7 +110,7 @@ def load_otp_flights(date: str, flight_numbers: list[str] | None = None) -> pl.D
     except Exception as exc:
         logger.warning("Failed to load OTP flights: %s", exc)
         return pl.DataFrame(schema={
-            "flightNumber": pl.Utf8, "origin": pl.Utf8,
+            "airline": pl.Utf8, "flightNumber": pl.Utf8, "origin": pl.Utf8,
             "otp_status": pl.Utf8, "otp_totalPax": pl.Int64,
             "otp_depUtc": pl.Utf8, "otp_aircraft": pl.Utf8,
         })
@@ -110,6 +126,7 @@ def load_otp_flights(date: str, flight_numbers: list[str] | None = None) -> pl.D
             total = sum(int(p.get("Count", 0)) for p in items)
 
         result.append({
+            "airline": _airline(r.get("carrier_code")),
             "flightNumber": str(r.get("flight_number", "")).strip(),
             "origin": r.get("scheduled_origin", ""),
             "otp_status": r.get("flight_status", ""),
@@ -120,7 +137,7 @@ def load_otp_flights(date: str, flight_numbers: list[str] | None = None) -> pl.D
 
     if not result:
         return pl.DataFrame(schema={
-            "flightNumber": pl.Utf8, "origin": pl.Utf8,
+            "airline": pl.Utf8, "flightNumber": pl.Utf8, "origin": pl.Utf8,
             "otp_status": pl.Utf8, "otp_totalPax": pl.Int64,
             "otp_depUtc": pl.Utf8, "otp_aircraft": pl.Utf8,
         })
@@ -140,7 +157,11 @@ def load_sabre_passengers(date: str, flight_numbers: list[str] | None = None) ->
         {"$match": {**query}},
         {"$sort": {"fetchedAt": -1}},
         {"$group": {
-            "_id": {"flightNumber": "$flightNumber", "origin": "$origin"},
+            "_id": {
+                "airline": {"$ifNull": ["$airline", DEFAULT_AIRLINE]},
+                "flightNumber": "$flightNumber",
+                "origin": "$origin",
+            },
             "doc": {"$first": "$$ROOT"},
         }},
     ]
@@ -149,10 +170,12 @@ def load_sabre_passengers(date: str, flight_numbers: list[str] | None = None) ->
     rows = []
     for item in cursor:
         doc = item["doc"]
+        airline = _airline(doc.get("airline"))
         fn = doc.get("flightNumber", "")
         origin = doc.get("origin", "")
         for pax in doc.get("passengers", []):
             rows.append({
+                "airline": airline,
                 "flightNumber": fn,
                 "origin": origin,
                 "pnr": pax.get("pnr", ""),
@@ -167,7 +190,7 @@ def load_sabre_passengers(date: str, flight_numbers: list[str] | None = None) ->
 
     if not rows:
         return pl.DataFrame(schema={
-            "flightNumber": pl.Utf8, "origin": pl.Utf8,
+            "airline": pl.Utf8, "flightNumber": pl.Utf8, "origin": pl.Utf8,
             "pnr": pl.Utf8, "lastName": pl.Utf8, "firstName": pl.Utf8,
             "cabin": pl.Utf8, "bookingClass": pl.Utf8,
             "isCheckedIn": pl.Boolean, "isBoarded": pl.Boolean,
@@ -194,9 +217,8 @@ def compare_flights_for_date(
     if progress_callback:
         progress_callback(1, 3, "Loaded data from both sources")
 
-    # Join on flightNumber + origin
     joined = sabre_df.join(
-        otp_df, on=["flightNumber", "origin"], how="full", coalesce=True)
+        otp_df, on=FLIGHT_KEY, how="full", coalesce=True)
 
     if progress_callback:
         progress_callback(2, 3, "Joined datasets")
@@ -209,9 +231,10 @@ def compare_flights_for_date(
     for row in sabre_only.iter_rows(named=True):
         anomalies.append({
             "type": "SABRE_ONLY",
+            "airline": row["airline"],
             "flightNumber": row["flightNumber"],
             "origin": row["origin"],
-            "message": f"Flight exists in Sabre but not in OTP",
+            "message": f"{_flight_label(row)} exists in Sabre but not in OTP",
             "sabre_status": row.get("sabre_status"),
         })
 
@@ -220,9 +243,10 @@ def compare_flights_for_date(
     for row in otp_only.iter_rows(named=True):
         anomalies.append({
             "type": "OTP_ONLY",
+            "airline": row["airline"],
             "flightNumber": row["flightNumber"],
             "origin": row["origin"],
-            "message": f"Flight exists in OTP but not in Sabre",
+            "message": f"{_flight_label(row)} exists in OTP but not in Sabre",
             "otp_status": row.get("otp_status"),
         })
 
@@ -240,9 +264,10 @@ def compare_flights_for_date(
             (row.get("otp_totalPax") or 0)
         anomalies.append({
             "type": "PAX_COUNT_MISMATCH",
+            "airline": row["airline"],
             "flightNumber": row["flightNumber"],
             "origin": row["origin"],
-            "message": f"Sabre has {row.get('sabre_totalPax')} pax, OTP has {row.get('otp_totalPax')} (diff: {diff:+d})",
+            "message": f"{_flight_label(row)}: Sabre has {row.get('sabre_totalPax')} pax, OTP has {row.get('otp_totalPax')} (diff: {diff:+d})",
             "sabre_totalPax": row.get("sabre_totalPax"),
             "otp_totalPax": row.get("otp_totalPax"),
             "difference": diff,
@@ -285,7 +310,7 @@ def compare_passengers_across_flights(
         return {"date": date, "flights": [], "summary": {}}
 
     # Per-flight aggregation
-    flight_stats = pax_df.group_by("flightNumber", "origin").agg([
+    flight_stats = pax_df.group_by(*FLIGHT_KEY).agg([
         pl.count().alias("totalPax"),
         pl.col("isCheckedIn").sum().alias("checkedIn"),
         pl.col("isBoarded").sum().alias("boarded"),
@@ -301,6 +326,7 @@ def compare_passengers_across_flights(
                 cabin_dist[item.get("cabin", "?")] = item.get("count", 0)
 
         flights.append({
+            "airline": row["airline"],
             "flightNumber": row["flightNumber"],
             "origin": row["origin"],
             "totalPax": row["totalPax"],

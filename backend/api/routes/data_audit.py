@@ -6,7 +6,6 @@ Provides:
 
 import json
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 
 from fastapi import APIRouter, HTTPException, Query
@@ -32,6 +31,7 @@ class ComparisonRow(BaseModel):
 
 class ComparisonResult(BaseModel):
     flightNumber: str
+    airline: str
     date: str | None = None
     origin: str | None = None
     sequenceNumber: int | None = None
@@ -51,6 +51,7 @@ class PassengerComparisonRow(BaseModel):
 
 class PassengerComparisonResult(BaseModel):
     flightNumber: str
+    airline: str
     date: str | None = None
     origin: str | None = None
     pgFound: bool
@@ -61,9 +62,13 @@ class PassengerComparisonResult(BaseModel):
 
 # ── Helpers ───────────────────────────────────────────────────────────────
 
+_DEFAULT_AIRLINE = "GF"
+_AIRLINE_PATTERN = r"^[A-Z0-9]{2}$"
+
 _PG_QUERY = """
 SELECT
     flight_sequence_number,
+    carrier_code,
     flight_number,
     scheduled_origin,
     scheduled_destination,
@@ -121,11 +126,28 @@ def _sum_pax(counts) -> int | None:
     return sum(int(p.get("Count", 0)) for p in items)
 
 
+def _pg_airline(pg_row: dict) -> str:
+    return (str(pg_row.get("carrier_code") or "").strip().upper()
+            or _DEFAULT_AIRLINE)
+
+
+def _mongo_airline_filter(airline: str):
+    # Documents written before airline was stored belong to the default carrier.
+    if airline == _DEFAULT_AIRLINE:
+        return {"$in": [airline, None]}
+    return airline
+
+
 def _fetch_pg(flight_number: str, flight_date: str | None,
-              origin: str | None, seq: int | None) -> dict | None:
+              origin: str | None, seq: int | None,
+              airline: str | None = None) -> dict | None:
     """Fetch one row from PG matching the filters."""
     sql = _PG_QUERY
     params: list = [flight_number]
+
+    if airline:
+        sql += " AND COALESCE(NULLIF(UPPER(TRIM(carrier_code)), ''), %s) = %s"
+        params.extend([_DEFAULT_AIRLINE, airline])
 
     if seq:
         sql += " AND flight_sequence_number = %s"
@@ -148,11 +170,14 @@ def _fetch_pg(flight_number: str, flight_date: str | None,
 
 
 def _fetch_mongo(flight_number: str, flight_date: str | None,
-                 origin: str | None) -> dict | None:
+                 origin: str | None, airline: str) -> dict | None:
     """Fetch flight_status doc from MongoDB."""
     try:
         db = get_db()
-        query: dict = {"flightNumber": flight_number}
+        query: dict = {
+            "airline": _mongo_airline_filter(airline),
+            "flightNumber": flight_number,
+        }
         if origin:
             query["origin"] = origin
         if flight_date:
@@ -248,18 +273,18 @@ def compare_flight_data(
     origin: str = Query(None, description="Departure airport code (e.g. BAH)"),
     date: str = Query(None, description="Flight date YYYY-MM-DD"),
     seq: int = Query(None, description="Flight sequence number"),
+    airline: str = Query(None, pattern=_AIRLINE_PATTERN,
+                         description="2-character airline code (defaults to the OTP row's carrier)"),
 ):
     """Compare flight data between PostgreSQL OTP and MongoDB Sabre side-by-side."""
     validate_flight_number(flight_number)
     if date:
         validate_date(date)
 
-    # Query both databases in parallel
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pg_future = pool.submit(_fetch_pg, flight_number, date, origin, seq)
-        mongo_future = pool.submit(_fetch_mongo, flight_number, date, origin)
-        pg_row = pg_future.result()
-        mongo_doc = mongo_future.result()
+    # The Sabre side must be the same carrier as the OTP row it is compared to.
+    pg_row = _fetch_pg(flight_number, date, origin, seq, airline)
+    airline = airline or (_pg_airline(pg_row) if pg_row else _DEFAULT_AIRLINE)
+    mongo_doc = _fetch_mongo(flight_number, date, origin, airline)
 
     pg_found = pg_row is not None
     mongo_found = mongo_doc is not None
@@ -279,6 +304,7 @@ def compare_flight_data(
 
     return ComparisonResult(
         flightNumber=flight_number,
+        airline=airline,
         date=date,
         origin=origin,
         sequenceNumber=seq or (pg_row.get(
@@ -305,11 +331,14 @@ def _parse_pg_pax_counts(counts) -> dict:
 
 
 def _fetch_mongo_pax(flight_number: str, flight_date: str | None,
-                     origin: str | None) -> dict | None:
+                     origin: str | None, airline: str) -> dict | None:
     """Fetch passenger_list doc from MongoDB."""
     try:
         db = get_db()
-        query: dict = {"flightNumber": flight_number}
+        query: dict = {
+            "airline": _mongo_airline_filter(airline),
+            "flightNumber": flight_number,
+        }
         if origin:
             query["origin"] = origin
         if flight_date:
@@ -576,18 +605,18 @@ def compare_passenger_data(
     date: str = Query(None, description="Flight date YYYY-MM-DD"),
     seq: int = Query(
         None, description="Flight sequence number (for PG lookup)"),
+    airline: str = Query(None, pattern=_AIRLINE_PATTERN,
+                         description="2-character airline code (defaults to the OTP row's carrier)"),
 ):
     """Compare passenger data between PostgreSQL OTP and MongoDB Sabre."""
     validate_flight_number(flight_number)
     if date:
         validate_date(date)
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pg_future = pool.submit(_fetch_pg, flight_number, date, origin, seq)
-        mongo_future = pool.submit(
-            _fetch_mongo_pax, flight_number, date, origin)
-        pg_row = pg_future.result()
-        mongo_doc = mongo_future.result()
+    # The Sabre side must be the same carrier as the OTP row it is compared to.
+    pg_row = _fetch_pg(flight_number, date, origin, seq, airline)
+    airline = airline or (_pg_airline(pg_row) if pg_row else _DEFAULT_AIRLINE)
+    mongo_doc = _fetch_mongo_pax(flight_number, date, origin, airline)
 
     pg_found = pg_row is not None
     mongo_found = mongo_doc is not None
@@ -606,6 +635,7 @@ def compare_passenger_data(
 
     return PassengerComparisonResult(
         flightNumber=flight_number,
+        airline=airline,
         date=date,
         origin=origin,
         pgFound=pg_found,
