@@ -400,6 +400,51 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
 
 # ── Reservations ───────────────────────────────────────────────────────────
 
+# AddressType.PNRB line types (PNRBuilderTypes_1.19.0.xsd)
+_ADDRESS_LINE_FIELDS = {
+    "N": "name",
+    "A": "street",
+    "C": "city",
+    "Z": "postalCode",
+    "B": "business",
+    "O": "other",
+}
+
+
+def _convert_addresses(addresses_block):
+    """Map an Addresses.PNRB block to a list of typed address dicts.
+
+    Repeated lines of the same type are kept in document order, joined by "\\n".
+    """
+    # The XSD allows one Addresses element per reservation, but tolerate repeats.
+    raw_addresses = []
+    for block in _ensure_list(addresses_block):
+        if isinstance(block, dict):
+            raw_addresses.extend(_ensure_list(block.get("Address")))
+    addresses = []
+    for address in raw_addresses:
+        if not isinstance(address, dict):
+            continue
+        buckets = {field: [] for field in _ADDRESS_LINE_FIELDS.values()}
+        address_lines = address.get("AddressLines")
+        if not isinstance(address_lines, dict):
+            address_lines = {}
+        for line in _ensure_list(address_lines.get("AddressLine")):
+            if not isinstance(line, dict):
+                continue
+            field = _ADDRESS_LINE_FIELDS.get(line.get("@type", ""))
+            text = line.get("Text", "")
+            if isinstance(text, dict):
+                text = text.get("#text", "")
+            text = "" if text is None else str(text)
+            if field and text:
+                buckets[field].append(text)
+        record = {"addressType": address.get("@type", "") or ""}
+        record.update({field: "\n".join(vals) for field, vals in buckets.items()})
+        addresses.append(record)
+    return addresses
+
+
 def convert_reservations(raw_data, airline, flight_number, departure_airport, departure_date):
     """Convert Trip_SearchRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -694,6 +739,9 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                 "isoCountry": pos_source.get("@ISOCountry", ""),
             }
 
+        # Addresses sit on the Reservation element, not PassengerReservation
+        addresses = _convert_addresses(inner.get("Addresses"))
+
         # Form of Payment from OpenReservationElements
         form_of_payment = ""
         ore = inner.get("OpenReservationElements", {})
@@ -728,6 +776,7 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
             "ssrRequests": ssr_requests,
             "emails": emails,
             "phones": phones,
+            "addresses": addresses,
             "remarks": remarks,
             "ancillaryServices": ancillary_services,
             "receivedFrom": received_from,
