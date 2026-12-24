@@ -9,9 +9,13 @@ function nv(tree: FlightTree, id: string): number | string {
   return tree.nodes.find((n) => n.id === id)?.value ?? 0;
 }
 
-function add(a: number | string, b: number | string): number | string {
-  if (typeof a === "string" || typeof b === "string") return "—";
-  return a + b;
+function add(...values: (number | string)[]): number | string {
+  let sum = 0;
+  for (const value of values) {
+    if (typeof value === "string") return "—";
+    sum += value;
+  }
+  return sum;
 }
 
 /* ── Cell styles ───────────────────────────────── */
@@ -27,6 +31,12 @@ const sectionLabel =
 function PassengerTable({ tree }: { tree: FlightTree }) {
   const v = (id: string) => nv(tree, id);
 
+  // M and F count every gendered traveler in the cabin, revenue and staff alike.
+  const econMale = add(v("econPaxMale"), v("econStaffMale"));
+  const econFemale = add(v("econPaxFemale"), v("econStaffFemale"));
+  const bizMale = add(v("bizPaxMale"), v("bizStaffMale"));
+  const bizFemale = add(v("bizPaxFemale"), v("bizStaffFemale"));
+
   const rows = [
     {
       label: "Economy",
@@ -35,8 +45,8 @@ function PassengerTable({ tree }: { tree: FlightTree }) {
       totalColor: "text-emerald-500",
       pax: v("econPassengers"),
       staff: v("econStaff"),
-      m: v("econPaxMale"),
-      f: v("econPaxFemale"),
+      m: econMale,
+      f: econFemale,
       chd: v("econPaxChildren"),
       inf: v("econPaxInfants"),
     },
@@ -47,8 +57,8 @@ function PassengerTable({ tree }: { tree: FlightTree }) {
       totalColor: "text-amber-500",
       pax: v("bizPassengers"),
       staff: v("bizStaff"),
-      m: v("bizPaxMale"),
-      f: v("bizPaxFemale"),
+      m: bizMale,
+      f: bizFemale,
       chd: v("bizPaxChildren"),
       inf: v("bizPaxInfants"),
     },
@@ -92,8 +102,8 @@ function PassengerTable({ tree }: { tree: FlightTree }) {
             <td className={cn(valCell, "font-bold")}>{v("root")}</td>
             <td className={valCell}>{add(v("econPassengers"), v("bizPassengers"))}</td>
             <td className={valCell}>{add(v("econStaff"), v("bizStaff"))}</td>
-            <td className={valCell}>{add(v("econPaxMale"), v("bizPaxMale"))}</td>
-            <td className={valCell}>{add(v("econPaxFemale"), v("bizPaxFemale"))}</td>
+            <td className={valCell}>{add(econMale, bizMale)}</td>
+            <td className={valCell}>{add(econFemale, bizFemale)}</td>
             <td className={cn(valCell, "text-amber-500")}>
               {add(v("econPaxChildren"), v("bizPaxChildren"))}
             </td>
