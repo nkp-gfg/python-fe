@@ -64,6 +64,7 @@ DIFF_FUNCTIONS = {
 | `RESERVATION_ADDED` | New PNR appears |
 | `RESERVATION_REMOVED` | PNR disappears |
 | `RESERVATION_PARTY_CHANGE` | `numberInParty` changes for existing PNR |
+| `RESERVATION_PAYMENT_CHANGE` | Any `formOfPayment` line changes for existing PNR |
 
 ## Upgrade Classification (`_classify_upgrade_type`)
 

@@ -8,6 +8,8 @@ for storage in the `changes` collection.
 import logging
 from datetime import datetime, timezone
 
+from backend.feeder.converter import normalize_form_of_payment
+
 logger = logging.getLogger(__name__)
 
 
@@ -435,7 +437,7 @@ def diff_reservations(before_snap, after_snap, flight_info):
             old_value=f"pnr={pnr} party={r.get('numberInParty', 0)}",
         ))
 
-    # Changed reservations (party size, timestamps)
+    # Changed reservations (party size, form of payment)
     for pnr in before_pnrs & after_pnrs:
         b = before_res[pnr]
         a = after_res[pnr]
@@ -445,6 +447,15 @@ def diff_reservations(before_snap, after_snap, flight_info):
                 field=f"reservation.{pnr}.numberInParty",
                 old_value=b.get("numberInParty"),
                 new_value=a.get("numberInParty"),
+            ))
+        before_fop = normalize_form_of_payment(b.get("formOfPayment"))
+        after_fop = normalize_form_of_payment(a.get("formOfPayment"))
+        if before_fop != after_fop:
+            changes.append(_make_change(
+                flight_info, "RESERVATION_PAYMENT_CHANGE", before_id, after_id,
+                field=f"reservation.{pnr}.formOfPayment",
+                old_value=" | ".join(before_fop),
+                new_value=" | ".join(after_fop),
             ))
 
     logger.info("Reservations diff: %d changes detected", len(changes))

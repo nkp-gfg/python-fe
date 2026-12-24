@@ -30,6 +30,46 @@ def _ensure_list(val):
     return [val]
 
 
+def _text_value(val):
+    if isinstance(val, dict):
+        val = val.get("#text")
+    return val if isinstance(val, str) else ""
+
+
+def _form_of_payment_lines(open_reservation_elements):
+    """Return the text of every FP element, in PNR order."""
+    ore = open_reservation_elements if isinstance(
+        open_reservation_elements, dict) else {}
+    lines = []
+    for el in _ensure_list(ore.get("OpenReservationElement", [])):
+        if not isinstance(el, dict) or el.get("@type") != "FP":
+            continue
+        for fop in _ensure_list(el.get("FormOfPayment")):
+            if not isinstance(fop, dict):
+                continue
+            for other in _ensure_list(fop.get("Other")):
+                if isinstance(other, dict):
+                    lines.append(_text_value(other.get("Text")))
+                elif isinstance(other, str):
+                    lines.append(other)
+    return lines
+
+
+def normalize_form_of_payment(value):
+    """Return formOfPayment as a list of lines.
+
+    Reservation documents stored before formOfPayment became a list hold a
+    single string; treat it as a one-line list.
+    """
+    if value is None:
+        return []
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, list):
+        return [item for item in value if isinstance(item, str)]
+    return []
+
+
 def _safe_int(val, default=0):
     try:
         return int(val)
@@ -694,20 +734,8 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                 "isoCountry": pos_source.get("@ISOCountry", ""),
             }
 
-        # Form of Payment from OpenReservationElements
-        form_of_payment = ""
-        ore = inner.get("OpenReservationElements", {})
-        ore_list = _ensure_list(ore.get("OpenReservationElement", []))
-        for el in ore_list:
-            if isinstance(el, dict) and el.get("@type") == "FP":
-                fop = el.get("FormOfPayment", {})
-                if isinstance(fop, dict):
-                    other = fop.get("Other", {})
-                    if isinstance(other, dict):
-                        form_of_payment = other.get("Text", "")
-                    elif isinstance(other, str):
-                        form_of_payment = other
-                break
+        form_of_payment = _form_of_payment_lines(
+            inner.get("OpenReservationElements"))
 
         reservations.append({
             "pnr": pnr,

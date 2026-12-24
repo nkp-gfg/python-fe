@@ -1,5 +1,6 @@
 """Flight status API endpoints."""
 
+import re
 import time
 import structlog
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -9,6 +10,7 @@ from pymongo.errors import PyMongoError
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.converter import normalize_form_of_payment
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["flights"])
@@ -680,6 +682,17 @@ def _derive_flight_phase(fs, analysis):
     }
 
 
+_CARD_NUMBER = re.compile(r"\d[\dX]{5,}")
+
+
+def _payment_method_label(line):
+    """Chart key for an FP line: card lines keep only the text before the card number."""
+    match = _CARD_NUMBER.search(line)
+    if not match:
+        return line
+    return line[:match.start()].rstrip(" *") or "CARD"
+
+
 def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary):
     """Compute 28 analytics insights from available data sources."""
     insights = {}
@@ -729,9 +742,10 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     payment_counts = {}
     if reservation_doc:
         for rv in reservation_doc.get("reservations", []):
-            fop = rv.get("formOfPayment", "")
-            if fop:
-                payment_counts[fop] = payment_counts.get(fop, 0) + 1
+            for line in normalize_form_of_payment(rv.get("formOfPayment")):
+                if line:
+                    label = _payment_method_label(line)
+                    payment_counts[label] = payment_counts.get(label, 0) + 1
     insights["paymentMethods"] = dict(
         sorted(payment_counts.items(), key=lambda x: -x[1]))
 

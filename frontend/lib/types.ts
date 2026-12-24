@@ -934,7 +934,7 @@ export interface Reservation {
     homePseudoCityCode?: string;
     isoCountry?: string;
   };
-  formOfPayment?: string;
+  formOfPayment?: string[];
 }
 
 export interface ReservationsResponse {

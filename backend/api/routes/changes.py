@@ -461,6 +461,7 @@ def _categorize_event(change_type: str) -> str:
         "RESERVATION_ADDED": "reservation",
         "RESERVATION_REMOVED": "reservation",
         "RESERVATION_PARTY_CHANGE": "reservation",
+        "RESERVATION_PAYMENT_CHANGE": "reservation",
     }
     return categories.get(change_type, "other")
 
@@ -541,6 +542,9 @@ def _describe_event(change: dict) -> str:
 
     if change_type == "RESERVATION_PARTY_CHANGE":
         return f"Party size changed: {old_val} → {new_val}"
+
+    if change_type == "RESERVATION_PAYMENT_CHANGE":
+        return "Form of payment changed"
 
     return f"{change_type}: {old_val} → {new_val}"
 
