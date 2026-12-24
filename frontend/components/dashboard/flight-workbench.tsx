@@ -125,6 +125,60 @@ interface FlightWorkbenchProps {
   initialSelection?: FlightSelection;
 }
 
+/**
+ * Parse a Sabre departure clock into local "yyyy-mm-ddThh:mm:ss", or null.
+ * Accepts the VerifyFlightDetails forms ("yyyy-mm-ddThh:mm[:ss]", "mm-ddThh:mm[:ss]")
+ * and the ACS 12-hour form ("yyyy-mm-ddThh:mmAM"). A missing year is taken from
+ * departureDate; the result must fall within a day of departureDate.
+ */
+function parseDepartureClock(raw: string | null | undefined, departureDate: string): string | null {
+  if (!raw) return null;
+  const m = raw.trim().match(/^(?:(\d{4})-)?(\d{2})-(\d{2})T(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  const dep = departureDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m || !dep) return null;
+  const [, yearStr, monthStr, dayStr, hourStr, minStr, secStr, ampm] = m;
+  const depYear = Number(dep[1]);
+  const depMonth = Number(dep[2]);
+  const depDay = Number(dep[3]);
+  const month = Number(monthStr);
+  const day = Number(dayStr);
+  let year = yearStr ? Number(yearStr) : depYear;
+  if (!yearStr && depMonth === 12 && month === 1) year += 1;
+  if (!yearStr && depMonth === 1 && month === 12) year -= 1;
+  let hour = Number(hourStr);
+  const minute = Number(minStr);
+  const second = secStr ? Number(secStr) : 0;
+  if (ampm) {
+    if (hour < 1 || hour > 12) return null;
+    const up = ampm.toUpperCase();
+    if (up === "PM" && hour < 12) hour += 12;
+    if (up === "AM" && hour === 12) hour = 0;
+  }
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  const when = new Date(Date.UTC(year, month - 1, day));
+  if (when.getUTCFullYear() !== year || when.getUTCMonth() !== month - 1 || when.getUTCDate() !== day) return null;
+  const dayMs = 24 * 60 * 60 * 1000;
+  if (Math.abs(when.getTime() - Date.UTC(depYear, depMonth - 1, depDay)) > dayMs) return null;
+  return [
+    `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+    `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:${String(second).padStart(2, "0")}`,
+  ].join("T");
+}
+
+/**
+ * Local departure time for the Trip Search exact-match DepartureDateTime.
+ * Prefers the published schedule for this leg, then the ACS flight-status clock.
+ * Returns null rather than guessing a time, since a wrong time matches the wrong bookings.
+ */
+function toIsoDateTime(flight: FlightListItem): string | null {
+  const published = flight.publishedSchedule;
+  if (published && published.origin === flight.origin) {
+    const parsed = parseDepartureClock(published.scheduledDeparture, flight.departureDate);
+    if (parsed) return parsed;
+  }
+  return parseDepartureClock(flight.schedule?.scheduledDeparture, flight.departureDate);
+}
+
 export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -260,30 +314,19 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
     onSettled: () => setIngestingFlight(null),
   });
 
-  /** Convert Sabre "2026-03-20T04:00PM" → ISO "2026-03-20T16:00:00" */
-  function toIsoDateTime(raw: string | undefined, fallbackDate: string): string {
-    if (!raw) return `${fallbackDate}T00:00:00`;
-    const m = raw.match(/(\d{4}-\d{2}-\d{2})T(\d{1,2}):(\d{2})(AM|PM)?/i);
-    if (!m) return `${fallbackDate}T00:00:00`;
-    const [, datePart, hStr, min, ampm] = m;
-    let h = parseInt(hStr, 10);
-    if (ampm) {
-      const up = ampm.toUpperCase();
-      if (up === "PM" && h < 12) h += 12;
-      if (up === "AM" && h === 12) h = 0;
-    }
-    return `${datePart}T${String(h).padStart(2, "0")}:${min}:00`;
-  }
-
   function handleQuickIngest(flight: FlightListItem, e: React.MouseEvent) {
     e.stopPropagation();
     setConfirmFlight(flight);
   }
 
+  const confirmDepartureDateTime = confirmFlight ? toIsoDateTime(confirmFlight) : null;
+
   function executeIngest() {
     if (!confirmFlight) return;
     const flight = confirmFlight;
+    const departureDateTime = toIsoDateTime(flight);
     setConfirmFlight(null);
+    if (!departureDateTime) return;
     const key = `${flight.flightNumber}-${flight.origin}-${flight.departureDate}`;
     setIngestingFlight(key);
     ingestMutation.mutate({
@@ -291,7 +334,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
       flightNumber: flight.flightNumber,
       origin: flight.origin,
       departureDate: flight.departureDate,
-      departureDateTime: toIsoDateTime(flight.schedule?.scheduledDeparture, flight.departureDate),
+      departureDateTime,
     });
   }
 
@@ -2309,14 +2352,25 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                   </span>{" "}
                   ({confirmFlight.origin} → {confirmFlight.destination || "?"}, {confirmFlight.departureDate})?
                   <br /><br />
-                  This starts a background ingestion job, then refreshes the UI when Sabre sync completes.
+                  {confirmDepartureDateTime ? (
+                    <>
+                      Departure (local): {confirmDepartureDateTime.replace("T", " ").slice(0, 16)}
+                      <br /><br />
+                      This starts a background ingestion job, then refreshes the UI when Sabre sync completes.
+                    </>
+                  ) : (
+                    <>
+                      No scheduled departure time is available for this flight, so reservations cannot be
+                      matched in Sabre. Fetch the published schedule first, then try again.
+                    </>
+                  )}
                 </>
               )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={executeIngest}>
+            <AlertDialogAction onClick={executeIngest} disabled={!confirmDepartureDateTime}>
               <CloudDownload className="h-4 w-4 mr-2" />
               Start Background Ingest
             </AlertDialogAction>
