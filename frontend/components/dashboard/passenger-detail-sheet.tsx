@@ -182,6 +182,9 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
                   <div key={bt.bagTagNumber} className="flex items-center gap-2 text-xs pl-2">
                     <Tag className="h-3 w-3 text-muted-foreground" />
                     <span className="font-mono">{bt.bagTagNumber}</span>
+                    {bt.airline && (
+                      <Badge variant="outline" className="text-[9px] px-1 font-mono">{bt.airline}</Badge>
+                    )}
                     <span>{safeText(bt.weight)} {safeText(bt.unit)}</span>
                     <span className="text-muted-foreground">{bt.origin}→{bt.destination}</span>
                   </div>
