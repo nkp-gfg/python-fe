@@ -319,6 +319,7 @@ export interface ComparisonRow {
 
 export interface ComparisonResult {
   flightNumber: string;
+  airline: string;
   date: string | null;
   origin: string | null;
   sequenceNumber: number | null;
@@ -335,6 +336,7 @@ export interface ComparisonResult {
 
 export interface PassengerComparisonResult {
   flightNumber: string;
+  airline: string;
   date: string | null;
   origin: string | null;
   pgFound: boolean;
