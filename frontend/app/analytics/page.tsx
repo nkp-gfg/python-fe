@@ -256,8 +256,14 @@ function buildDonutOption(data: { name: string; value: number; color?: string }[
 
 function buildMultiLineAreaOption(
   dates: string[],
-  series: { name: string; data: number[]; color: string }[],
+  series: { name: string; data: number[]; color: string; yAxisIndex?: 0 | 1 }[],
 ) {
+  const valueAxis = {
+    type: "value" as const,
+    axisLabel: { color: ECHARTS_AXIS_COLOR },
+    splitLine: { lineStyle: { color: ECHARTS_SPLIT_LINE } },
+  };
+  const hasSecondaryAxis = series.some((s) => s.yAxisIndex === 1);
   return {
     animationDuration: 450,
     color: series.map((s) => s.color),
@@ -278,14 +284,13 @@ function buildMultiLineAreaOption(
       axisTick: { show: false },
       axisLabel: { color: ECHARTS_AXIS_COLOR, fontSize: 11 },
     },
-    yAxis: {
-      type: "value" as const,
-      axisLabel: { color: ECHARTS_AXIS_COLOR },
-      splitLine: { lineStyle: { color: ECHARTS_SPLIT_LINE } },
-    },
+    yAxis: hasSecondaryAxis
+      ? [valueAxis, { ...valueAxis, position: "right" as const, splitLine: { show: false } }]
+      : valueAxis,
     series: series.map((s) => ({
       name: s.name,
       type: "line" as const,
+      yAxisIndex: s.yAxisIndex ?? 0,
       smooth: true,
       showSymbol: true,
       symbolSize: 6,
@@ -843,7 +848,7 @@ function AnalyticsDashboard({ data }: { data: NetworkAnalyticsResponse }) {
   const trendDates = useMemo(() => dailyTrends.map((d) => d.date.slice(5)), [dailyTrends]);
   const trendSeries = useMemo(() => [
     { name: "Passengers", data: dailyTrends.map((d) => d.passengers), color: "#38bdf8" },
-    { name: "Flights", data: dailyTrends.map((d) => d.flights * 10), color: "#a78bfa" },
+    { name: "Flights", data: dailyTrends.map((d) => d.flights), color: "#a78bfa", yAxisIndex: 1 as const },
     { name: "Changes", data: dailyTrends.map((d) => d.changes), color: "#f59e0b" },
   ], [dailyTrends]);
 
@@ -891,7 +896,7 @@ function AnalyticsDashboard({ data }: { data: NetworkAnalyticsResponse }) {
       </div>
 
       {/* ── Daily Trends ── */}
-      <SectionCard title="Daily Trends — Passengers · Flights (×10) · Changes" icon={TrendingUp}>
+      <SectionCard title="Daily Trends — Passengers · Changes · Flights (right axis)" icon={TrendingUp}>
         <EChart option={buildMultiLineAreaOption(trendDates, trendSeries)} style={{ height: 280 }} />
       </SectionCard>
 
