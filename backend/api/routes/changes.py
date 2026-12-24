@@ -625,7 +625,7 @@ def get_flight_timeline(
     snapshots = list(db["snapshots"].find(
         query,
         projection={"data": 0}
-    ).sort("fetchedAt", 1))
+    ).sort("capturedAt", 1))
 
     # Build timeline events
     events = []
@@ -633,7 +633,7 @@ def get_flight_timeline(
     # Add snapshot fetch events
     for snap in snapshots:
         events.append({
-            "timestamp": snap.get("fetchedAt"),
+            "timestamp": snap.get("capturedAt") or snap.get("fetchedAt"),
             "category": "snapshot",
             "eventType": "SNAPSHOT_TAKEN",
             "description": f"Data snapshot #{snap.get('sequenceNumber')} ({snap.get('snapshotType')})",
