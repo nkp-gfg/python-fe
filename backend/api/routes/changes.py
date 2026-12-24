@@ -465,6 +465,15 @@ def _categorize_event(change_type: str) -> str:
     return categories.get(change_type, "other")
 
 
+# Sabre GetPassengerList edit-code meanings. Only DOCV means the documents
+# were verified; DOCS/DOCA only mean documentation is on file.
+_DOCUMENT_CODE_DESCRIPTIONS = {
+    "DOCS": "Travel documentation present",
+    "DOCA": "Address documentation present",
+    "DOCV": "Documents verified",
+}
+
+
 def _describe_event(change: dict) -> str:
     """Generate human-readable description of a change."""
     change_type = change.get("changeType", "")
@@ -524,7 +533,8 @@ def _describe_event(change: dict) -> str:
         return f"Loyalty status added: {new_val}"
 
     if change_type == "DOCUMENT_ADDED":
-        return f"Document verified: {new_val}"
+        meaning = _DOCUMENT_CODE_DESCRIPTIONS.get(new_val, "Document code added")
+        return f"{meaning} ({new_val})"
 
     if change_type == "JUMPSEAT_CHANGE":
         return f"Jump seat status changed"
