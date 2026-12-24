@@ -11,6 +11,19 @@ from backend.api.validators import validate_date, validate_origin
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["changes"])
 
+# Upper bound on change/snapshot documents a single history request may read.
+MAX_HISTORY_DOCUMENTS = 1000
+
+_EVENT_FIELDS = {
+    "_id": 0,
+    "changeType": 1,
+    "detectedAt": 1,
+    "field": 1,
+    "oldValue": 1,
+    "newValue": 1,
+    "metadata": 1,
+}
+
 
 def _now_iso():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
@@ -351,20 +364,25 @@ def get_passenger_timeline(
     validate_origin(origin)
     db = get_db()
 
-    # Get all changes for this passenger
     query = {"flightNumber": flight_number, "passenger.pnr": pnr}
     if date:
         query["departureDate"] = date
     if origin:
         query["origin"] = origin
 
-    cursor = db["changes"].find(query).sort("detectedAt", 1)  # Chronological
-    changes = list(cursor)
+    # Keep the most recent events, returned in chronological order.
+    changes = list(
+        db["changes"].find(query, _EVENT_FIELDS)
+        .sort("detectedAt", -1)
+        .limit(MAX_HISTORY_DOCUMENTS)
+    )
+    changes.reverse()
 
-    # Also get initial appearance from PASSENGER_ADDED
-    added_record = next(
-        (c for c in changes if c.get("changeType") == "PASSENGER_ADDED"),
-        None
+    # Initial appearance may fall outside the capped window, so look it up directly.
+    added_record = db["changes"].find_one(
+        {**query, "changeType": "PASSENGER_ADDED"},
+        {"_id": 0, "metadata": 1},
+        sort=[("detectedAt", 1)],
     )
 
     # Build timeline events
@@ -607,8 +625,13 @@ def get_flight_timeline(
     if date:
         query["departureDate"] = date
 
-    # Get all changes for this flight
-    changes = list(db["changes"].find(query).sort("detectedAt", 1))
+    # Keep the most recent changes and snapshots; events are re-sorted below.
+    changes = list(
+        db["changes"].find(query, {**_EVENT_FIELDS, "passenger": 1})
+        .sort("detectedAt", -1)
+        .limit(MAX_HISTORY_DOCUMENTS)
+    )
+    changes.reverse()
 
     if not changes:
         raise HTTPException(status_code=404, detail="No timeline data found")
@@ -616,8 +639,9 @@ def get_flight_timeline(
     # Get snapshots for context
     snapshots = list(db["snapshots"].find(
         query,
-        projection={"data": 0}
-    ).sort("fetchedAt", 1))
+        projection={"_id": 0, "fetchedAt": 1, "sequenceNumber": 1, "snapshotType": 1},
+    ).sort("fetchedAt", -1).limit(MAX_HISTORY_DOCUMENTS))
+    snapshots.reverse()
 
     # Build timeline events
     events = []
@@ -797,8 +821,17 @@ def get_boarding_progress(
     checkin_query = {**query, "changeType": "CHECKED_IN"}
     boarding_query = {**query, "changeType": "BOARDED"}
 
-    checkins = list(db["changes"].find(checkin_query).sort("detectedAt", 1))
-    boardings = list(db["changes"].find(boarding_query).sort("detectedAt", 1))
+    series_fields = {"_id": 0, "detectedAt": 1, "passenger": 1}
+    checkins = list(
+        db["changes"].find(checkin_query, series_fields)
+        .sort("detectedAt", 1)
+        .limit(MAX_HISTORY_DOCUMENTS)
+    )
+    boardings = list(
+        db["changes"].find(boarding_query, series_fields)
+        .sort("detectedAt", 1)
+        .limit(MAX_HISTORY_DOCUMENTS)
+    )
 
     # Get total passenger count from latest snapshot
     snapshot = db["snapshots"].find_one(
@@ -833,8 +866,9 @@ def get_boarding_progress(
 
     # Get flight status transitions
     status_changes = list(db["changes"].find(
-        {**query, "changeType": "STATUS_CHANGE"}
-    ).sort("detectedAt", 1))
+        {**query, "changeType": "STATUS_CHANGE"},
+        {"_id": 0, "detectedAt": 1, "oldValue": 1, "newValue": 1},
+    ).sort("detectedAt", 1).limit(MAX_HISTORY_DOCUMENTS))
 
     milestones = []
     for sc in status_changes:

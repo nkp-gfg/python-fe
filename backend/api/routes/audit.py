@@ -5,9 +5,12 @@ from fastapi import APIRouter, Query
 from backend.api.database import get_db
 from backend.api.validators import validate_date, validate_origin
 from backend.api.audit_rules import run_audit
+from backend.api.routes.changes import MAX_HISTORY_DOCUMENTS
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["audit"])
+
+AUDITED_CHANGE_TYPES = ["UPGRADE_CONFIRMED", "CABIN_CHANGE", "CLASS_CHANGE"]
 
 
 @router.get("/{flight_number}/audit")
@@ -42,16 +45,29 @@ def get_flight_audit(
         res_query["departureDate"] = date
     res_doc = db["reservations"].find_one(res_query, sort=[("fetchedAt", -1)])
 
-    # Fetch all changes for this flight
-    changes_cursor = db["changes"].find(
-        query, {"_id": 0}).sort("sequenceNumber", 1)
+    # Audit rules only read these change types and fields.
+    flat_cursor = db["changes"].find(
+        {
+            **query,
+            "changeType": {"$in": AUDITED_CHANGE_TYPES},
+            "changes": {"$exists": False},
+        },
+        {"_id": 0, "changeType": 1, "passenger": 1, "metadata": 1},
+    ).sort("sequenceNumber", 1).limit(MAX_HISTORY_DOCUMENTS)
+    grouped_cursor = db["changes"].find(
+        {**query, "changes": {"$exists": True}},
+        {
+            "_id": 0,
+            "changes.changeType": 1,
+            "changes.passenger": 1,
+            "changes.metadata": 1,
+        },
+    ).sort("sequenceNumber", 1).limit(MAX_HISTORY_DOCUMENTS)
     # Flatten: each doc may have a "changes" array or be a single change record
-    all_changes = []
-    for doc in changes_cursor:
-        if "changes" in doc and isinstance(doc["changes"], list):
+    all_changes = list(flat_cursor)
+    for doc in grouped_cursor:
+        if isinstance(doc.get("changes"), list):
             all_changes.extend(doc["changes"])
-        else:
-            all_changes.append(doc)
 
     # Run audit
     result = run_audit(pax_doc, res_doc, all_changes)
