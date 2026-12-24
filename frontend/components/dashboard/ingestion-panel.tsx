@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { operationsDate } from "@/lib/operations-day";
 import Link from "next/link";
 import type {
   SabreIngestRequest,
@@ -44,10 +45,7 @@ export function IngestionPanel() {
   const dateInputRef = useRef<HTMLInputElement>(null);
   const { pushToast } = useToast();
   const [formData, setFormData] = useState(() => {
-    const now = new Date();
-    const dd = String(now.getDate()).padStart(2, "0");
-    const mm = String(now.getMonth() + 1).padStart(2, "0");
-    const yyyy = now.getFullYear();
+    const [yyyy, mm, dd] = operationsDate().split("-");
     return {
       airline: "GF",
       flightNumber: "",

@@ -5,10 +5,13 @@ import { format } from "date-fns";
 import { cn } from "@/lib/utils";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { operationsTodayAsLocalDate } from "@/lib/operations-day";
 
 interface QuickDateItem {
   key: string;
   label: string;
+  /** Operations calendar date (YYYY-MM-DD) this chip filters to. */
+  date: string;
   count: number;
 }
 
@@ -79,7 +82,8 @@ export function FlightFilters({
                 setCalendarOpen(false);
               }}
               disabled={(day) => !availableDateSet.has(format(day, "yyyy-MM-dd"))}
-              defaultMonth={calendarSelectedDate ?? new Date()}
+              defaultMonth={calendarSelectedDate ?? operationsTodayAsLocalDate()}
+              today={operationsTodayAsLocalDate()}
             />
             {dateFilter !== "all" && (
               <div className="border-t px-3 py-2">
@@ -138,9 +142,10 @@ export function FlightFilters({
                     ? "border-blue-500 bg-blue-500/15 text-blue-600 dark:text-blue-400"
                     : "border-input bg-background text-muted-foreground hover:text-foreground hover:bg-accent"
                 )}
-                aria-label={`${item.label} quick filter (${item.count} flights)`}
+                aria-label={`${item.label} quick filter, ${item.date} (${item.count} flights)`}
+                title={`Departure date ${item.date}`}
               >
-                {item.label} ({item.count})
+                {item.label} · {item.date} ({item.count})
               </button>
             );
           })}
