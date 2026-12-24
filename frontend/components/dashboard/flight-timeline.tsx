@@ -137,6 +137,12 @@ const categoryConfig: Record<FlightEventCategory, {
     bgColor: "bg-lime-100 dark:bg-lime-900/30",
     label: "Reservation",
   },
+  payment: { 
+    icon: CreditCard, 
+    color: "text-rose-600", 
+    bgColor: "bg-rose-100 dark:bg-rose-900/30",
+    label: "Payment",
+  },
   snapshot: { 
     icon: Clock, 
     color: "text-sky-600", 

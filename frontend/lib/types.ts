@@ -1078,6 +1078,7 @@ export type FlightEventCategory =
   | "document"
   | "capacity"
   | "reservation"
+  | "payment"
   | "snapshot"
   | "other";
 

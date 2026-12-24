@@ -461,6 +461,7 @@ def _categorize_event(change_type: str) -> str:
         "RESERVATION_ADDED": "reservation",
         "RESERVATION_REMOVED": "reservation",
         "RESERVATION_PARTY_CHANGE": "reservation",
+        "FORM_OF_PAYMENT_CHANGE": "payment",
     }
     return categories.get(change_type, "other")
 
@@ -541,6 +542,11 @@ def _describe_event(change: dict) -> str:
 
     if change_type == "RESERVATION_PARTY_CHANGE":
         return f"Party size changed: {old_val} → {new_val}"
+
+    if change_type == "FORM_OF_PAYMENT_CHANGE":
+        pnr = metadata.get("pnr")
+        pnr_str = f" ({pnr})" if pnr else ""
+        return f"Form of payment changed{pnr_str}: {old_val} → {new_val}"
 
     return f"{change_type}: {old_val} → {new_val}"
 
@@ -741,6 +747,7 @@ def get_activity_feed(
             "standby": ["PRIORITY_CHANGE"],
             "seat": ["SEAT_CHANGE"],
             "booking": ["PASSENGER_ADDED", "PASSENGER_REMOVED"],
+            "payment": ["FORM_OF_PAYMENT_CHANGE"],
         }
         selected_types = []
         for cat in category_list:
