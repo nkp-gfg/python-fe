@@ -904,6 +904,16 @@ export interface AncillaryService {
   subGroupCode: string;
 }
 
+export interface ReservationAddress {
+  addressType: string;
+  name: string;
+  street: string;
+  city: string;
+  postalCode: string;
+  business: string;
+  other: string;
+}
+
 export interface Reservation {
   pnr: string;
   numberInParty: number;
@@ -916,6 +926,7 @@ export interface Reservation {
   ssrRequests?: SsrRequest[];
   emails?: string[];
   phones?: PhoneEntry[];
+  addresses?: ReservationAddress[];
   remarks?: RemarkEntry[];
   ancillaryServices?: AncillaryService[];
   receivedFrom?: string;

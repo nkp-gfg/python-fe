@@ -178,6 +178,18 @@ class AncillaryServiceEntry(BaseModel):
     subGroupCode: str = ""
 
 
+class ReservationAddress(BaseModel):
+    """Address on a reservation, one field per Sabre AddressLine type."""
+
+    addressType: str = ""
+    name: str = ""
+    street: str = ""
+    city: str = ""
+    postalCode: str = ""
+    business: str = ""
+    other: str = ""
+
+
 class ReservationRecord(BaseModel):
     """Single PNR/reservation."""
 
@@ -192,6 +204,7 @@ class ReservationRecord(BaseModel):
     ssrRequests: list[SsrRequest] = Field(default_factory=lambda: [])
     emails: list[str] = Field(default_factory=list)
     phones: list[PhoneEntry] = Field(default_factory=lambda: [])
+    addresses: list[ReservationAddress] = Field(default_factory=lambda: [])
     remarks: list[RemarkEntry] = Field(default_factory=lambda: [])
     ancillaryServices: list[AncillaryServiceEntry] = Field(
         default_factory=lambda: [])
