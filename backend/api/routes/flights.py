@@ -772,17 +772,19 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     if reservation_doc and dep_date_str:
         from datetime import datetime
         try:
-            dep_dt = datetime.strptime(dep_date_str, "%Y-%m-%d")
+            dep_date = datetime.strptime(dep_date_str, "%Y-%m-%d").date()
         except (ValueError, TypeError):
-            dep_dt = None
-        if dep_dt:
+            dep_date = None
+        if dep_date:
             for rv in reservation_doc.get("reservations", []):
                 created = rv.get("createdAt", "")
                 if created:
                     try:
-                        cr_dt = datetime.fromisoformat(
-                            created.replace("Z", "+00:00")).replace(tzinfo=None)
-                        days = (dep_dt - cr_dt).days
+                        # Lead time is in calendar days: a booking made at any
+                        # time on the departure date is same-day (0).
+                        cr_date = datetime.fromisoformat(
+                            created.replace("Z", "+00:00")).date()
+                        days = (dep_date - cr_date).days
                         if 0 <= days <= 365:
                             lead_times.append(days)
                     except (ValueError, TypeError):
