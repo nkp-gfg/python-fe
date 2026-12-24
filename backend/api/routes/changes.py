@@ -436,33 +436,35 @@ def get_passenger_timeline(
     }
 
 
+_EVENT_CATEGORIES = {
+    "PASSENGER_ADDED": "booking",
+    "PASSENGER_REMOVED": "booking",
+    "CHECKED_IN": "checkin",
+    "BOARDED": "boarding",
+    "CABIN_CHANGE": "upgrade",
+    "CLASS_CHANGE": "upgrade",
+    "UPGRADE_CONFIRMED": "upgrade",
+    "SEAT_CHANGE": "seat",
+    "BAG_COUNT_CHANGE": "baggage",
+    "PAX_TYPE_CHANGE": "booking",
+    "PRIORITY_CHANGE": "standby",
+    "LOYALTY_STATUS_ADDED": "loyalty",
+    "DOCUMENT_ADDED": "document",
+    "STATUS_CHANGE": "flight",
+    "GATE_CHANGE": "flight",
+    "TERMINAL_CHANGE": "flight",
+    "BOARDING_TIME_CHANGE": "flight",
+    "JUMPSEAT_CHANGE": "flight",
+    "COUNT_CHANGE": "capacity",
+    "RESERVATION_ADDED": "reservation",
+    "RESERVATION_REMOVED": "reservation",
+    "RESERVATION_PARTY_CHANGE": "reservation",
+}
+
+
 def _categorize_event(change_type: str) -> str:
     """Categorize change type for UI grouping."""
-    categories = {
-        "PASSENGER_ADDED": "booking",
-        "PASSENGER_REMOVED": "booking",
-        "CHECKED_IN": "checkin",
-        "BOARDED": "boarding",
-        "CABIN_CHANGE": "upgrade",
-        "CLASS_CHANGE": "upgrade",
-        "UPGRADE_CONFIRMED": "upgrade",
-        "SEAT_CHANGE": "seat",
-        "BAG_COUNT_CHANGE": "baggage",
-        "PAX_TYPE_CHANGE": "booking",
-        "PRIORITY_CHANGE": "standby",
-        "LOYALTY_STATUS_ADDED": "loyalty",
-        "DOCUMENT_ADDED": "document",
-        "STATUS_CHANGE": "flight",
-        "GATE_CHANGE": "flight",
-        "TERMINAL_CHANGE": "flight",
-        "BOARDING_TIME_CHANGE": "flight",
-        "JUMPSEAT_CHANGE": "flight",
-        "COUNT_CHANGE": "capacity",
-        "RESERVATION_ADDED": "reservation",
-        "RESERVATION_REMOVED": "reservation",
-        "RESERVATION_PARTY_CHANGE": "reservation",
-    }
-    return categories.get(change_type, "other")
+    return _EVENT_CATEGORIES.get(change_type, "other")
 
 
 def _describe_event(change: dict) -> str:
@@ -731,20 +733,14 @@ def get_activity_feed(
         query["departureDate"] = date
 
     if categories:
-        category_list = [c.strip() for c in categories.split(",")]
-        # Map categories to change types
-        category_map = {
-            "boarding": ["BOARDED"],
-            "checkin": ["CHECKED_IN"],
-            "upgrade": ["CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"],
-            "flight": ["STATUS_CHANGE", "GATE_CHANGE", "TERMINAL_CHANGE"],
-            "standby": ["PRIORITY_CHANGE"],
-            "seat": ["SEAT_CHANGE"],
-            "booking": ["PASSENGER_ADDED", "PASSENGER_REMOVED"],
-        }
-        selected_types = []
-        for cat in category_list:
-            selected_types.extend(category_map.get(cat, []))
+        category_list = {c.strip() for c in categories.split(",")}
+        # Derived from the classifier so the filter and the reported
+        # category of each event cannot disagree.
+        selected_types = [
+            change_type
+            for change_type, category in _EVENT_CATEGORIES.items()
+            if category in category_list
+        ]
         if selected_types:
             query["changeType"] = {"$in": selected_types}
 
