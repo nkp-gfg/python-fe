@@ -201,7 +201,7 @@ export function FlightInsightsPanel({ insights, totalPassengers, onOpenInfo }: F
         <Card className="shadow-sm"><CardContent className="p-3">
           <SectionHeader icon={ArrowUpDown} title="Connecting vs Local" onInfo={() => onOpenInfo?.("connectingPassengers")} />
           <div className="space-y-2">
-            <HBarRow label="Connecting (thru)" value={insights.connectingPassengers?.connecting ?? 0} max={totalPassengers} color="bg-blue-500" />
+            <HBarRow label="Connecting (transfer)" value={insights.connectingPassengers?.connecting ?? 0} max={totalPassengers} color="bg-blue-500" />
             <HBarRow label="Local (O&D)" value={insights.connectingPassengers?.local ?? 0} max={totalPassengers} color="bg-emerald-500" />
           </div>
         </CardContent></Card>

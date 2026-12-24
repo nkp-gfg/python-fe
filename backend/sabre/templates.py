@@ -311,12 +311,12 @@ TRIP_REPORT = """<?xml version="1.0" encoding="UTF-8"?>
                         xmlns="http://webservices.sabre.com/triprecord">
             <Report>
                 <ReportName>{report_type}</ReportName>
-                <ReportFormat>X</ReportFormat>
+                <ReportFormat>{report_format}</ReportFormat>
                 <Criteria>
                     <FlightCriteria>
                         <AirlineCode>{airline}</AirlineCode>
                         <FlightNumber>{flight_number}</FlightNumber>
-                        <DepartureAirport>{origin}</DepartureAirport>
+                        {airport_element}
                         <DepartureDateTime>{departure_date}</DepartureDateTime>
                     </FlightCriteria>
                     <PosCriteria>{airline}</PosCriteria>

@@ -680,23 +680,79 @@ def _derive_flight_phase(fs, analysis):
     }
 
 
-def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary):
+def _transfer_passengers(trip_report_doc, passengers):
+    """Named transfer passengers from the stored TRIN/TRON lists.
+
+    Each row carries the connecting flight and whether the passenger is
+    checked in or boarded on this flight (matched by record locator and
+    surname against the manifest). Returns None when neither list was
+    obtained from Sabre.
+    """
+    doc = trip_report_doc or {}
+    inbound = doc.get("inboundTransfers")
+    outbound = doc.get("outboundTransfers")
+    if inbound is None and outbound is None:
+        return None
+
+    manifest = {}
+    for px in passengers:
+        key = ((px.get("pnr") or "").upper(), (px.get("lastName") or "").upper())
+        manifest.setdefault(key, []).append(px)
+
+    listed = []
+    for direction, entries in (("inbound", inbound), ("outbound", outbound)):
+        for entry in entries or []:
+            for t in entry.get("passengers", []) or []:
+                name = t.get("name", "") or ""
+                surname = name.split("/", 1)[0].strip().upper()
+                matches = manifest.get(((t.get("pnr") or "").upper(), surname), [])
+                ready = any(m.get("isCheckedIn") or m.get("isBoarded") for m in matches)
+                listed.append({
+                    "name": name,
+                    "pnr": t.get("pnr", ""),
+                    "bookingClass": t.get("bookingClass", ""),
+                    "numberInParty": t.get("numberInParty", 1),
+                    "direction": direction,
+                    "reportName": entry.get("reportName", ""),
+                    "connectingAirline": entry.get("connectingAirline", ""),
+                    "connectingFlight": entry.get("connectingFlight", ""),
+                    "connectionDateTime": entry.get("connectionDateTime", ""),
+                    "connectingAirport": t.get("connectingAirport", ""),
+                    "onManifest": bool(matches),
+                    "isCheckedIn": ready,
+                    "atRisk": not ready,
+                })
+    return listed
+
+
+def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary, trip_report_doc=None):
     """Compute 28 analytics insights from available data sources."""
     insights = {}
     total_pax = len(passengers)
 
     # ── 1. Connecting vs Local passengers ───────────────────
-    connecting = 0
-    local = 0
-    for px in passengers:
-        if px.get("isThru"):
-            connecting += 1
-        else:
-            local += 1
+    # Connections come from Sabre's named transfer reports (TRIN/TRON). The
+    # manifest thru flag marks through passengers, not transfers.
+    transfer_rows = _transfer_passengers(trip_report_doc, passengers)
+    transfer_doc = trip_report_doc or {}
+    transfers_available = transfer_rows is not None
+    transfers_complete = (transfer_doc.get("inboundTransfers") is not None
+                          and transfer_doc.get("outboundTransfers") is not None)
+    connecting_keys = set()
+    at_risk_keys = set()
+    for row in transfer_rows or []:
+        key = ((row.get("pnr") or "").upper(), (row.get("name") or "").upper())
+        connecting_keys.add(key)
+        if row["atRisk"]:
+            at_risk_keys.add(key)
+    connecting = len(connecting_keys)
+    local = max(total_pax - connecting, 0)
     insights["connectingPassengers"] = {
         "connecting": connecting,
         "local": local,
         "connectingPct": round(connecting / total_pax * 100, 1) if total_pax else 0,
+        "source": "transferReports" if transfers_available else "unavailable",
+        "transferReportsComplete": transfers_complete,
     }
 
     # ── 2. Booking channel analytics ────────────────────────
@@ -1004,16 +1060,18 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     }
 
     # ── 23. Connection risk scoring ─────────────────────────
-    # Passengers with 1-segment are direct; multi-segment with short layovers
-    # could be at-risk. Simple heuristic: connecting pax without check-in.
-    at_risk = 0
-    for px in passengers:
-        if px.get("isThru") and not px.get("isCheckedIn") and not px.get("isBoarded"):
-            at_risk += 1
+    # Named transfer passengers (TRIN/TRON) not yet checked in or boarded
+    # on this flight.
+    at_risk = len(at_risk_keys)
     insights["connectionRisk"] = {
         "atRiskCount": at_risk,
         "totalConnecting": connecting,
         "riskPct": round(at_risk / connecting * 100, 1) if connecting else 0,
+        "source": "transferReports" if transfers_available else "unavailable",
+        "transferReportsComplete": transfers_complete,
+        "inboundAvailable": transfer_doc.get("inboundTransfers") is not None,
+        "outboundAvailable": transfer_doc.get("outboundTransfers") is not None,
+        "transferPassengers": transfer_rows,
     }
 
     # ── 24. Desired vs actual booking class (upgrade/downgrade) ──
@@ -1450,7 +1508,7 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
         "codeshareInfo": fs.get("codeshareInfo", []) if fs else [],
         "freeTextRemarks": fs.get("freeTextRemarks", []) if fs else [],
         "departureGate": pl.get("departureGate", "") if pl else "",
-        "insights": _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary) if pl and passengers else None,
+        "insights": _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary, trip_report_doc) if pl and passengers else None,
     }
 
 

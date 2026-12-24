@@ -325,19 +325,38 @@ class SabreClient:
 
     # ── Trip Reports ───────────────────────────────────────────────────────
 
+    # Transfer reports select the connection point with their own airport
+    # element (Trip Reports user guide, TRIN/TRON sections).
+    _TRANSFER_REPORT_AIRPORT = {
+        "TRI": "InboundAirport",
+        "TRIN": "InboundAirport",
+        "TRO": "OutboundAirport",
+        "TRON": "OutboundAirport",
+    }
+
     def get_trip_report(self, airline, flight_number, departure_date, origin, report_type):
         """
         Call Trip_ReportsRQ with a specific report type.
-        report_type: "MLX" (cancelled passengers), "MLC" (ever-booked passengers)
+        report_type: "MLX" (cancelled passengers), "MLC" (ever-booked passengers),
+        "TRIN" (named inbound transfers), "TRON" (named outbound transfers).
+        For TRIN/TRON, origin is the connection airport: the board point for
+        inbound transfers and the off point for outbound transfers.
         Returns (parsed_body_dict, raw_xml_string, request_meta).
         """
+        airport_tag = self._TRANSFER_REPORT_AIRPORT.get(report_type)
+        if airport_tag:
+            report_format = report_type
+        else:
+            airport_tag = "DepartureAirport"
+            report_format = "X"
         body = templates.TRIP_REPORT.format(
             **self._common_vars(),
             airline=airline,
             flight_number=flight_number,
             departure_date=departure_date,
-            origin=origin,
+            airport_element=f"<{airport_tag}>{origin}</{airport_tag}>",
             report_type=report_type,
+            report_format=report_format,
         )
         xml_text, http_status, duration_ms, request_xml = self._post(
             "Trip_ReportsRQ", body, timeout=60)

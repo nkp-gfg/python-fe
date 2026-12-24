@@ -107,34 +107,33 @@ function ConnectingPassengersInfo() {
       <div>
         <h3 className="text-lg font-semibold">Connecting vs Local</h3>
         <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-          Separates passengers into <strong>connecting (thru)</strong> passengers who are transiting through this airport,
+          Separates passengers into <strong>connecting</strong> passengers who transfer onto or off this flight,
           and <strong>local (O&amp;D)</strong> passengers whose journey starts or ends here.
         </p>
       </div>
       <Section title="What It Shows" icon={<Info className="h-4 w-4 text-blue-500" />}>
-        <p>Connecting passengers have <FieldBadge name="isThru = true" /> — they boarded at a prior station and are
-          continuing through this flight. Local passengers have <FieldBadge name="isThru = false" /> or no thru flag.</p>
+        <p>Connecting passengers are the named transferees on Sabre&apos;s inbound (TRIN) and outbound (TRON)
+          transfer reports. Everyone else on the manifest is local. When either report was not obtained,
+          <FieldBadge name="transferReportsComplete = false" /> and the briefing warns that the list is incomplete.</p>
         <p className="text-muted-foreground text-xs mt-1">
           High connecting percentages indicate hub traffic. These passengers may have tighter connection windows
           and require priority boarding attention.
         </p>
       </Section>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
-        <KV label="Collection"><FieldBadge name="passenger_list" /></KV>
-        <KV label="Field"><FieldBadge name="passengers[].isThru" /></KV>
-        <KV label="Sabre Source">GetPassengerListRS → PassengerInfo → ThruSegmentIndicator</KV>
+        <KV label="Collection"><FieldBadge name="trip_reports" /></KV>
+        <KV label="Fields"><FieldBadge name="inboundTransfers" /> <FieldBadge name="outboundTransfers" /></KV>
+        <KV label="Sabre Source">Trip_ReportsRS (TRIN / TRON) → ConnectingFlightEntry → Transferee</KV>
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
-        <CodeBlock>{`for each passenger in passengers[]:
-  if passenger.isThru == true:
-      connecting += 1
-  else:
-      local += 1
+        <CodeBlock>{`connecting = unique (locator, name) across
+             inboundTransfers + outboundTransfers
+local = totalPassengers - connecting
 connectingPct = connecting / totalPassengers × 100`}</CodeBlock>
       </Section>
       <Section title="API Response" icon={<Server className="h-4 w-4 text-blue-500" />}>
         <KV label="Path"><FieldBadge name="insights.connectingPassengers" /></KV>
-        <KV label="Fields"><FieldBadge name="connecting" /> <FieldBadge name="local" /> <FieldBadge name="connectingPct" /></KV>
+        <KV label="Fields"><FieldBadge name="connecting" /> <FieldBadge name="local" /> <FieldBadge name="connectingPct" /> <FieldBadge name="source" /></KV>
       </Section>
     </div>
   );
@@ -699,24 +698,24 @@ function ConnectionRiskInfo() {
       <div>
         <h3 className="text-lg font-semibold">Connection Risk</h3>
         <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-          Identifies connecting (thru) passengers who have <strong>not yet checked in</strong> and
+          Identifies named transfer passengers who have <strong>not yet checked in</strong> and
           <strong> not yet boarded</strong>. These are at risk of missing their connection.
         </p>
       </div>
       <Section title="What It Shows" icon={<Info className="h-4 w-4 text-blue-500" />}>
-        <p>A passenger is &ldquo;at risk&rdquo; when <FieldBadge name="isThru = true" /> AND
-          <FieldBadge name="isCheckedIn = false" /> AND <FieldBadge name="isBoarded = false" />.
-          The risk percentage is at-risk / total connecting × 100.</p>
+        <p>A passenger is &ldquo;at risk&rdquo; when they are on the TRIN or TRON transfer list AND are not
+          <FieldBadge name="isCheckedIn" /> or <FieldBadge name="isBoarded" /> on this flight (matched by record
+          locator and surname). The risk percentage is at-risk / total connecting × 100.</p>
       </Section>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
-        <KV label="Collection"><FieldBadge name="passenger_list" /></KV>
-        <KV label="Fields"><FieldBadge name="isThru" />, <FieldBadge name="isCheckedIn" />, <FieldBadge name="isBoarded" /></KV>
+        <KV label="Collections"><FieldBadge name="trip_reports" />, <FieldBadge name="passenger_list" /></KV>
+        <KV label="Fields"><FieldBadge name="inboundTransfers" />, <FieldBadge name="outboundTransfers" />, <FieldBadge name="isCheckedIn" />, <FieldBadge name="isBoarded" /></KV>
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <CodeBlock>{`at_risk = 0
-for each passenger:
-  if isThru AND NOT isCheckedIn
-     AND NOT isBoarded:
+for each transferee in TRIN + TRON:
+  if NOT isCheckedIn AND NOT isBoarded
+     (on this flight's manifest):
       at_risk += 1
 riskPct = at_risk / totalConnecting × 100`}</CodeBlock>
       </Section>
