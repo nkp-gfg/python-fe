@@ -24,6 +24,7 @@ import {
 import { fetchOtpFlights, fetchJobStatus, getIngestFailureMessage, ingestBatch, ingestFlight } from "@/lib/api";
 import type { OtpFlight, SabreFlightIngestResult, SabreIngestRequest } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { operationsIsoDate, operationsToday } from "@/lib/operations-date";
 import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -125,11 +126,11 @@ const SERVICE_TYPE_LABELS: Record<string, string> = {
 
 export default function TodayPage() {
   const { pushToast } = useToast();
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
+  const [selectedDate, setSelectedDate] = useState<Date>(() => operationsToday());
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const dateStr = format(selectedDate, "yyyy-MM-dd");
-  const isToday = dateStr === format(new Date(), "yyyy-MM-dd");
+  const isToday = dateStr === operationsIsoDate();
 
   /* ── selection state ── */
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -408,7 +409,7 @@ export default function TodayPage() {
               />
               <div className="border-t px-3 py-2 flex gap-2">
                 <button
-                  onClick={() => { setSelectedDate(new Date()); setCalendarOpen(false); }}
+                  onClick={() => { setSelectedDate(operationsToday()); setCalendarOpen(false); }}
                   className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
                 >
                   Today
@@ -427,7 +428,7 @@ export default function TodayPage() {
 
           {!isToday && (
             <button
-              onClick={() => setSelectedDate(new Date())}
+              onClick={() => setSelectedDate(operationsToday())}
               className="ml-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
             >
               Reset to today

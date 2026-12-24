@@ -30,6 +30,7 @@ import {
 import { fetchNetworkAnalytics, fetchFlights } from "@/lib/api";
 import type { NetworkAnalyticsResponse, FlightListItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { operationsRelativeDates, operationsToday } from "@/lib/operations-date";
 import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -319,7 +320,7 @@ export default function AnalyticsPage() {
   const urlDestination = searchParams.get("destination") || "";
   const urlDate = searchParams.get("date") || "";
 
-  const defaultTo = new Date();
+  const defaultTo = operationsToday();
   const defaultFrom = subDays(defaultTo, 25);
 
   /* ── date state ── */
@@ -362,18 +363,7 @@ export default function AnalyticsPage() {
   }, [flights, dateFromStr, dateToStr]);
 
   /* ── relative date map ── */
-  const relativeDateMap = useMemo(() => {
-    const toIso = (d: Date) => {
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, "0");
-      const dy = String(d.getDate()).padStart(2, "0");
-      return `${y}-${m}-${dy}`;
-    };
-    const now = new Date(); now.setHours(0, 0, 0, 0);
-    const yesterday = new Date(now); yesterday.setDate(now.getDate() - 1);
-    const tomorrow = new Date(now); tomorrow.setDate(now.getDate() + 1);
-    return { yesterday: toIso(yesterday), today: toIso(now), tomorrow: toIso(tomorrow) };
-  }, []);
+  const relativeDateMap = useMemo(() => operationsRelativeDates(), []);
 
   const calendarSelectedDate = useMemo(() => {
     if (dateFilter === "all") return undefined;
@@ -399,7 +389,7 @@ export default function AnalyticsPage() {
       .map((item) => {
         const date = relativeDateMap[item.key];
         const count = flightsInRange.filter((f) => f.departureDate === date).length;
-        return { ...item, count };
+        return { ...item, date, count };
       })
       .filter((item) => item.count > 0);
   }, [flightsInRange, relativeDateMap]);
