@@ -870,9 +870,9 @@ export interface ReservationSegment {
   operatingAirline?: string;
   operatingFlightNumber?: string;
   segmentBookedDate?: string;
-  scheduleChangeIndicator?: string;
-  inboundConnection?: string;
-  outboundConnection?: string;
+  scheduleChangeIndicator?: boolean;
+  inboundConnection?: boolean;
+  outboundConnection?: boolean;
   marriageGroup?: string;
   eTicket?: boolean;
 }

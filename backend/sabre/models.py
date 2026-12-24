@@ -126,6 +126,16 @@ class ReservationSegment(BaseModel):
     flightNumber: str = ""
     bookingClass: str = ""
     status: str = ""
+    isCodeShare: bool = False
+    equipmentType: str = ""
+    operatingAirline: str = ""
+    operatingFlightNumber: str = ""
+    segmentBookedDate: str = ""
+    scheduleChangeIndicator: bool = False
+    inboundConnection: bool = False
+    outboundConnection: bool = False
+    marriageGroup: str = ""
+    eTicket: bool = False
 
 
 class ReservationPassenger(BaseModel):
