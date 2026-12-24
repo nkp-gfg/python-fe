@@ -15,6 +15,8 @@ from backend.api.database import get_db
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
+BOOKING_CLASS_LIMIT_PER_CABIN = 20
+
 
 # ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -194,6 +196,8 @@ def _run_network_analytics(date_from: str, date_to: str,
         r["avgPassengers"] = round(r["avgPassengers"], 1)
 
     # ── 4. Booking Class Distribution ─────────────────────────────────────
+    # The cap applies per cabin: a single cross-cabin top-N lets high-volume
+    # economy classes crowd every business class out of the result.
     class_pipeline = [
         {"$match": pm},
         {"$sort": {"fetchedAt": -1}},
@@ -209,18 +213,27 @@ def _run_network_analytics(date_from: str, date_to: str,
             "_id": {"cabin": "$passengers.cabin", "bookingClass": "$passengers.bookingClass"},
             "count": {"$sum": 1},
         }},
-        {"$sort": {"count": -1}},
-        {"$limit": 20},
+        {"$sort": {"count": -1, "_id.bookingClass": 1}},
+        {"$group": {
+            "_id": "$_id.cabin",
+            "classes": {"$push": {"bookingClass": "$_id.bookingClass", "count": "$count"}},
+        }},
+        {"$project": {"classes": {"$slice": ["$classes", BOOKING_CLASS_LIMIT_PER_CABIN]}}},
+        {"$unwind": "$classes"},
+        {"$project": {
+            "_id": 0,
+            "cabin": "$_id",
+            "bookingClass": "$classes.bookingClass",
+            "count": "$classes.count",
+        }},
+        {"$sort": {"count": -1, "cabin": 1, "bookingClass": 1}},
     ]
     class_dist = list(db.passenger_list.aggregate(
         class_pipeline, allowDiskUse=True))
-    booking_class_distribution = []
-    for c in class_dist:
-        booking_class_distribution.append({
-            "cabin": c["_id"]["cabin"],
-            "bookingClass": c["_id"]["bookingClass"],
-            "count": c["count"],
-        })
+    booking_class_distribution = [
+        {"cabin": c.get("cabin"), "bookingClass": c.get("bookingClass"), "count": c["count"]}
+        for c in class_dist
+    ]
 
     # ── 5. Nationality Distribution ───────────────────────────────────────
     nationality_pipeline = [
