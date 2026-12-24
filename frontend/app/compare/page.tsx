@@ -435,9 +435,9 @@ function ComparisonColumn({
 
       {/* Stats */}
       <div className="grid grid-cols-3 gap-2">
-        <MiniStat value={overview.soulsOnBoard} label="SOB" accent="text-foreground" />
-        <MiniStat value={overview.economySouls} label="Economy" accent="text-emerald-400" />
-        <MiniStat value={overview.businessSouls} label="Business" accent="text-amber-400" />
+        <MiniStat value={state.boarded.totalSouls} label="SOB" accent="text-foreground" />
+        <MiniStat value={state.boarded.economySouls} label="Economy" accent="text-emerald-400" />
+        <MiniStat value={state.boarded.businessSouls} label="Business" accent="text-amber-400" />
       </div>
 
       {/* State breakdown */}
