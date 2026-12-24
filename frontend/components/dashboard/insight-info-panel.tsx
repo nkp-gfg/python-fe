@@ -189,8 +189,9 @@ function PaymentMethodsInfo() {
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <CodeBlock>{`for each reservation:
-  fop = reservation.formOfPayment
-  if fop: payment_counts[fop] += 1
+  for line in reservation.formOfPayment:
+    label = line, or the text before the card number for card lines
+    payment_counts[label] += 1
 sorted descending by count`}</CodeBlock>
       </Section>
     </div>

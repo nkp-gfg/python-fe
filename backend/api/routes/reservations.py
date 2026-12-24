@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.converter import normalize_form_of_payment
 from backend.sabre.models import ReservationsResponse
 
 logger = structlog.get_logger(__name__)
@@ -74,6 +75,8 @@ def get_reservation_by_pnr(
             status_code=404, detail="PNR not found in reservations")
 
     matching = [r for r in doc.get("reservations", []) if r.get("pnr") == pnr]
+    for r in matching:
+        r["formOfPayment"] = normalize_form_of_payment(r.get("formOfPayment"))
     return {
         "flightNumber": flight_number,
         "departureAirport": doc.get("departureAirport", ""),

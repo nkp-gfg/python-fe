@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from backend.feeder.converter import normalize_form_of_payment
 
 
 # ── Flight Status (ACS_FlightDetailRS) ────────────────────────────────────
@@ -196,6 +198,12 @@ class ReservationRecord(BaseModel):
     ancillaryServices: list[AncillaryServiceEntry] = Field(
         default_factory=lambda: [])
     receivedFrom: str = ""
+    formOfPayment: list[str] = Field(default_factory=list)
+
+    @field_validator("formOfPayment", mode="before")
+    @classmethod
+    def _normalize_form_of_payment(cls, value):
+        return normalize_form_of_payment(value)
 
 
 class ReservationsResponse(BaseModel):

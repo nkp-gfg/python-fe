@@ -129,7 +129,7 @@ Normalized output of `convert_reservations()`:
 | `createdAt`, `updatedAt` | string |
 | `bookingHeader`, `creationAgent` | string |
 | `pnrSequence`, `pointOfSale` | string |
-| `formOfPayment` | string |
+| `formOfPayment` | array of strings (every FP line, PNR order) |
 | `passengers[]` | array of reservation passengers |
 | `segments[]` | array (codeshare, marriageGroup, eTicket) |
 | `ssrs[]`, `emails[]`, `phones[]` | arrays |

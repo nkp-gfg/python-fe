@@ -80,11 +80,11 @@ function ReservationCard({
                   {r.bookingHeader}
                 </Badge>
               )}
-              {r.formOfPayment && (
-                <Badge variant="outline" className="text-[10px] border-slate-300 text-slate-600">
-                  {r.formOfPayment}
+              {(r.formOfPayment ?? []).filter(Boolean).map((fop, i) => (
+                <Badge key={i} variant="outline" className="text-[10px] border-slate-300 text-slate-600">
+                  {fop}
                 </Badge>
-              )}
+              ))}
             </CardTitle>
             <ChevronRight
               className={cn(
