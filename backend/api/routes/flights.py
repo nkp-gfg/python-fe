@@ -489,6 +489,7 @@ def _summarize_flight_for_list(flight_status_doc, passenger_doc):
         "totalSouls": passenger_doc.get("totalSouls", 0) if passenger_doc else 0,
     }
     phase = _derive_flight_phase(flight_status_doc, analysis)
+    boarded_bucket = analysis.get("stateBreakdown", {}).get("boarded", {}) if analysis else {}
     return {
         "destination": destination,
         "passengerSummary": passenger_summary,
@@ -496,9 +497,9 @@ def _summarize_flight_for_list(flight_status_doc, passenger_doc):
             "checkedIn": analysis.get("checkedIn", 0) if analysis else 0,
             "boarded": analysis.get("boarded", 0) if analysis else 0,
             "notCheckedIn": analysis.get("notCheckedIn", 0) if analysis else 0,
-            "soulsOnBoard": analysis.get("stateBreakdown", {}).get("boarded", {}).get("totalSouls", 0) if analysis else 0,
-            "economySouls": analysis.get("cabinTotals", {}).get("economy", {}).get("souls", 0) if analysis else 0,
-            "businessSouls": analysis.get("cabinTotals", {}).get("business", {}).get("souls", 0) if analysis else 0,
+            "soulsOnBoard": boarded_bucket.get("totalSouls", 0),
+            "economySouls": boarded_bucket.get("economySouls", 0),
+            "businessSouls": boarded_bucket.get("businessSouls", 0),
         },
         "flightPhase": phase,
     }
@@ -1419,8 +1420,8 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
             "soulsOnBoard": boarded_breakdown.get("totalSouls", 0),
             "manifestRecords": passenger_summary.get("totalPassengers", 0),
             "totalSouls": passenger_summary.get("totalSouls", 0),
-            "economySouls": analysis.get("cabinTotals", {}).get("economy", {}).get("souls", 0),
-            "businessSouls": analysis.get("cabinTotals", {}).get("business", {}).get("souls", 0),
+            "economySouls": boarded_breakdown.get("economySouls", 0),
+            "businessSouls": boarded_breakdown.get("businessSouls", 0),
             "trackedChanges": tracked_changes,
         },
         "dataIntegrity": data_integrity,
@@ -1546,12 +1547,12 @@ def _quick_operational_counts(passenger_doc):
         if p.get("isBoarded"):
             boarded += 1
             boarded_souls += 1 + has_infant
+            if cabin_key == "J":
+                biz_souls += 1 + has_infant
+            else:
+                econ_souls += 1 + has_infant
         if not p.get("isCheckedIn"):
             not_checked_in += 1
-        if cabin_key == "J":
-            biz_souls += 1 + has_infant
-        else:
-            econ_souls += 1 + has_infant
     return {
         "checkedIn": checked_in,
         "boarded": boarded,
@@ -1584,11 +1585,12 @@ def _summarize_flight_for_list_fast(flight_status_doc, passenger_doc):
         "stateBreakdown": {
             "booked": {"totalPassengers": ops["notCheckedIn"]},
             "checkedIn": {"totalPassengers": ci_only},
-            "boarded": {"totalPassengers": ops["boarded"], "totalSouls": ops["soulsOnBoard"]},
-        },
-        "cabinTotals": {
-            "economy": {"souls": ops["economySouls"]},
-            "business": {"souls": ops["businessSouls"]},
+            "boarded": {
+                "totalPassengers": ops["boarded"],
+                "totalSouls": ops["soulsOnBoard"],
+                "economySouls": ops["economySouls"],
+                "businessSouls": ops["businessSouls"],
+            },
         },
     }
     phase = _derive_flight_phase(flight_status_doc, mini_analysis)
@@ -1685,7 +1687,11 @@ def list_flights(
             },
             "doc._econSouls": {
                 "$reduce": {
-                    "input": {"$ifNull": ["$doc.passengers", []]},
+                    "input": {"$filter": {
+                        "input": {"$ifNull": ["$doc.passengers", []]},
+                        "as": "p",
+                        "cond": {"$eq": [{"$ifNull": ["$$p.isBoarded", False]}, True]},
+                    }},
                     "initialValue": 0,
                     "in": {"$add": [
                         "$$value",
@@ -1696,7 +1702,11 @@ def list_flights(
             },
             "doc._bizSouls": {
                 "$reduce": {
-                    "input": {"$ifNull": ["$doc.passengers", []]},
+                    "input": {"$filter": {
+                        "input": {"$ifNull": ["$doc.passengers", []]},
+                        "as": "p",
+                        "cond": {"$eq": [{"$ifNull": ["$$p.isBoarded", False]}, True]},
+                    }},
                     "initialValue": 0,
                     "in": {"$add": [
                         "$$value",
