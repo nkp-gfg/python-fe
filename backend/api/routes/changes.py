@@ -451,7 +451,9 @@ def _categorize_event(change_type: str) -> str:
         "PAX_TYPE_CHANGE": "booking",
         "PRIORITY_CHANGE": "standby",
         "LOYALTY_STATUS_ADDED": "loyalty",
+        "LOYALTY_STATUS_REMOVED": "loyalty",
         "DOCUMENT_ADDED": "document",
+        "DOCUMENT_REMOVED": "document",
         "STATUS_CHANGE": "flight",
         "GATE_CHANGE": "flight",
         "TERMINAL_CHANGE": "flight",
@@ -523,8 +525,14 @@ def _describe_event(change: dict) -> str:
     if change_type == "LOYALTY_STATUS_ADDED":
         return f"Loyalty status added: {new_val}"
 
+    if change_type == "LOYALTY_STATUS_REMOVED":
+        return f"Loyalty status removed: {old_val}"
+
     if change_type == "DOCUMENT_ADDED":
         return f"Document verified: {new_val}"
+
+    if change_type == "DOCUMENT_REMOVED":
+        return f"Document removed: {old_val}"
 
     if change_type == "JUMPSEAT_CHANGE":
         return f"Jump seat status changed"
@@ -617,7 +625,7 @@ def get_flight_timeline(
     snapshots = list(db["snapshots"].find(
         query,
         projection={"data": 0}
-    ).sort("fetchedAt", 1))
+    ).sort("capturedAt", 1))
 
     # Build timeline events
     events = []
@@ -625,7 +633,7 @@ def get_flight_timeline(
     # Add snapshot fetch events
     for snap in snapshots:
         events.append({
-            "timestamp": snap.get("fetchedAt"),
+            "timestamp": snap.get("capturedAt") or snap.get("fetchedAt"),
             "category": "snapshot",
             "eventType": "SNAPSHOT_TAKEN",
             "description": f"Data snapshot #{snap.get('sequenceNumber')} ({snap.get('snapshotType')})",
