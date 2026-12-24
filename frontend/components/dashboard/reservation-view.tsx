@@ -182,7 +182,10 @@ function ReservationCard({
                     <Badge variant="outline" className="text-[10px]">
                       {seg.marketingAirline}{seg.flightNumber}
                     </Badge>
-                    {seg.isCodeShare && seg.operatingAirline && (
+                    {seg.operatingAirline &&
+                      (seg.isCodeShare ||
+                        seg.operatingAirline !== seg.marketingAirline ||
+                        (!!seg.operatingFlightNumber && seg.operatingFlightNumber !== seg.flightNumber)) && (
                       <Badge variant="outline" className="text-[9px] px-1 border-indigo-300 text-indigo-600" title={`Operated by ${seg.operatingAirline}${seg.operatingFlightNumber || ""}`}>
                         op: {seg.operatingAirline}{seg.operatingFlightNumber || ""}
                       </Badge>
@@ -192,9 +195,15 @@ function ReservationCard({
                     <span className="font-mono font-medium">{seg.arrivalAirport}</span>
                     <span className="text-muted-foreground ml-auto">{seg.departureDate}</span>
                     {seg.equipmentType && (
-                      <Badge variant="secondary" className="text-[9px] px-1" title={`Aircraft: ${seg.equipmentType}`}>
-                        {seg.equipmentType}
-                      </Badge>
+                      seg.equipmentType.toUpperCase() === "BUS" ? (
+                        <Badge variant="outline" className="text-[9px] px-1 border-amber-300 text-amber-600" title="Ground transport (equipment BUS)">
+                          BUS · ground transport
+                        </Badge>
+                      ) : (
+                        <Badge variant="secondary" className="text-[9px] px-1" title={`Aircraft: ${seg.equipmentType}`}>
+                          {seg.equipmentType}
+                        </Badge>
+                      )
                     )}
                     <Badge variant="secondary" className="text-[10px]">{seg.bookingClass}</Badge>
                     <Badge
