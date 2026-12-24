@@ -248,6 +248,18 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
                 old_value=False, new_value=True,
             ))
 
+        # Boarding pass issued or voided (a missing flag means not issued,
+        # matching the converter's default)
+        before_bp = bool(b.get("boardingPassIssued"))
+        after_bp = bool(a.get("boardingPassIssued"))
+        if before_bp != after_bp:
+            changes.append(_make_change(
+                flight_info, "BOARDING_PASS_CHANGE", before_id, after_id,
+                passenger=a,
+                field="boardingPassIssued",
+                old_value=before_bp, new_value=after_bp,
+            ))
+
         # Cabin change (upgrade/downgrade)
         if b.get("cabin") != a.get("cabin"):
             # Classify the upgrade type
