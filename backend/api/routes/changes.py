@@ -1,12 +1,17 @@
 """Change tracking API endpoints."""
 
+import hashlib
+import json
 from copy import deepcopy
 from datetime import datetime, timezone
+from typing import Any
 
 import structlog
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Body, HTTPException, Query
+from pydantic import BaseModel, Field
 from backend.api.database import get_db
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.differ import _pax_key
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["changes"])
@@ -41,8 +46,32 @@ def _find_latest_snapshot(db, flight_number, origin, date, snapshot_type):
     return db["snapshots"].find_one(query, sort=[("sequenceNumber", -1)])
 
 
+# Per-fetch bookkeeping that restore overwrites anyway; everything else in a
+# snapshot's data is covered by contentChecksum.
+_CHECKSUM_IGNORED_KEYS = ("_id", "_raw", "fetchedAt")
+
+
+def _content_checksum(data):
+    if not isinstance(data, dict):
+        data = {}
+    stable = {k: v for k, v in data.items() if k not in _CHECKSUM_IGNORED_KEYS}
+    encoded = json.dumps(stable, sort_keys=True, default=str)
+    return hashlib.sha256(encoded.encode()).hexdigest()
+
+
+def _nested(data, *path):
+    value = data
+    for key in path:
+        if not isinstance(value, dict):
+            return None
+        value = value.get(key)
+    return value
+
+
 def _passenger_metrics(data):
-    passengers = data.get("passengers", []) if isinstance(data, dict) else []
+    if not isinstance(data, dict):
+        data = {}
+    passengers = [p for p in data.get("passengers") or [] if isinstance(p, dict)]
     checked_in = sum(1 for p in passengers if p.get("isCheckedIn"))
     boarded = sum(1 for p in passengers if p.get("isBoarded"))
     return {
@@ -53,26 +82,46 @@ def _passenger_metrics(data):
         "infantCount": data.get("infantCount", 0),
         "checkedIn": checked_in,
         "boarded": boarded,
+        "aircraftType": data.get("aircraftType"),
+        "scheduledDeparture": data.get("scheduledDeparture"),
+        "departureTime": data.get("departureTime"),
+        "passengerIdentities": sorted(_pax_key(p) for p in passengers),
+        "contentChecksum": _content_checksum(data),
     }
 
 
 def _reservations_metrics(data):
-    reservations = data.get(
-        "reservations", []) if isinstance(data, dict) else []
+    if not isinstance(data, dict):
+        data = {}
+    reservations = [r for r in data.get("reservations") or [] if isinstance(r, dict)]
     return {
         "totalResults": data.get("totalResults", len(reservations)),
         "reservationCount": len(reservations),
+        "reservationPnrs": sorted(str(r.get("pnr") or "") for r in reservations),
+        "contentChecksum": _content_checksum(data),
     }
 
 
 def _flight_status_metrics(data):
     if not isinstance(data, dict):
-        return {}
+        data = {}
     return {
         "status": data.get("status", ""),
         "gate": data.get("gate", ""),
         "terminal": data.get("terminal", ""),
+        "aircraft.type": _nested(data, "aircraft", "type"),
+        "aircraft.registration": _nested(data, "aircraft", "registration"),
+        "schedule.scheduledDeparture": _nested(data, "schedule", "scheduledDeparture"),
+        "schedule.estimatedDeparture": _nested(data, "schedule", "estimatedDeparture"),
+        "contentChecksum": _content_checksum(data),
     }
+
+
+_METRIC_EXTRACTORS = {
+    "flight_status": _flight_status_metrics,
+    "passenger_list": _passenger_metrics,
+    "reservations": _reservations_metrics,
+}
 
 
 def _delta_dict(selected, latest):
@@ -205,7 +254,6 @@ def compare_snapshot_against_latest(
     validate_origin(origin)
     db = get_db()
 
-    snapshot_types = ["flight_status", "passenger_list", "reservations"]
     result = {
         "flightNumber": flight_number,
         "origin": origin,
@@ -214,13 +262,7 @@ def compare_snapshot_against_latest(
         "types": {},
     }
 
-    metric_extractors = {
-        "flight_status": _flight_status_metrics,
-        "passenger_list": _passenger_metrics,
-        "reservations": _reservations_metrics,
-    }
-
-    for snapshot_type in snapshot_types:
+    for snapshot_type, extract in _METRIC_EXTRACTORS.items():
         selected_snap = _find_snapshot_as_of(
             db, flight_number, origin, date, snapshot_type, snapshot_sequence)
         latest_snap = _find_latest_snapshot(
@@ -233,10 +275,8 @@ def compare_snapshot_against_latest(
             }
             continue
 
-        selected_metrics = metric_extractors[snapshot_type](
-            selected_snap.get("data", {}))
-        latest_metrics = metric_extractors[snapshot_type](
-            latest_snap.get("data", {}))
+        selected_metrics = extract(selected_snap.get("data", {}))
+        latest_metrics = extract(latest_snap.get("data", {}))
         changed, deltas = _delta_dict(selected_metrics, latest_metrics)
 
         result["types"][snapshot_type] = {
@@ -244,10 +284,28 @@ def compare_snapshot_against_latest(
             "selectedSequence": selected_snap.get("sequenceNumber"),
             "latestSequence": latest_snap.get("sequenceNumber"),
             "changed": changed,
+            "comparedFields": list(selected_metrics.keys()),
             "deltas": deltas,
         }
 
     return result
+
+
+class SnapshotRestoreRequest(BaseModel):
+    confirm: dict[str, Any] = Field(
+        default_factory=dict,
+        description=(
+            "Map of '<snapshotType>.<field>' to the selected value the operator "
+            "accepts for every compared field that differs from latest."
+        ),
+    )
+    latestSequences: dict[str, int] | None = Field(
+        default=None,
+        description=(
+            "Map of snapshotType to the latestSequence the confirmation was "
+            "made against; restore is refused if a newer snapshot has landed."
+        ),
+    )
 
 
 @router.post("/{flight_number}/snapshots/{snapshot_sequence}/restore")
@@ -256,25 +314,28 @@ def restore_snapshot_version(
     snapshot_sequence: int,
     origin: str = Query(None),
     date: str = Query(None),
+    body: SnapshotRestoreRequest | None = Body(None),
 ):
-    """Restore selected snapshot version by writing it as newest legacy documents."""
+    """Restore selected snapshot version by writing it as newest legacy documents.
+
+    Every compared field that differs from the latest snapshot must be
+    confirmed with the exact value of the document being written.
+    """
     validate_date(date)
     validate_origin(origin)
     if snapshot_sequence < 1:
         raise HTTPException(
             status_code=400, detail="snapshot_sequence must be >= 1")
 
+    confirm = body.confirm if body else {}
+    expected_latest = (body.latestSequences if body else None) or {}
     db = get_db()
     now_iso = _now_iso()
 
-    restore_plan = [
-        ("flight_status", "flight_status"),
-        ("passenger_list", "passenger_list"),
-        ("reservations", "reservations"),
-    ]
-
-    restored = []
-    for snapshot_type, target_collection in restore_plan:
+    # Each snapshot is read once; the document checked here is the one written.
+    pending = []
+    differing = {}
+    for snapshot_type, extract in _METRIC_EXTRACTORS.items():
         snap = _find_snapshot_as_of(
             db, flight_number, origin, date, snapshot_type, snapshot_sequence)
         if not snap:
@@ -284,20 +345,66 @@ def restore_snapshot_version(
         if not isinstance(data, dict):
             continue
 
+        latest_snap = _find_latest_snapshot(
+            db, flight_number, origin, date, snapshot_type)
+        latest_data = latest_snap.get("data", {}) if latest_snap else {}
+        latest_sequence = latest_snap.get("sequenceNumber") if latest_snap else None
+        if (snapshot_type in expected_latest
+                and expected_latest[snapshot_type] != latest_sequence):
+            differing[f"{snapshot_type}.latestSequence"] = {
+                "selected": expected_latest[snapshot_type],
+                "latest": latest_sequence,
+            }
+        _, deltas = _delta_dict(extract(data), extract(latest_data))
+        for field, delta in deltas.items():
+            if not delta["changed"]:
+                continue
+            key = f"{snapshot_type}.{field}"
+            if key not in confirm or confirm[key] != delta["selected"]:
+                differing[key] = {
+                    "selected": delta["selected"],
+                    "latest": delta["latest"],
+                }
+
+        pending.append((snapshot_type, snap.get("sequenceNumber"), data))
+
+    if not pending:
+        raise HTTPException(
+            status_code=404, detail="No snapshots found to restore")
+
+    if differing:
+        logger.warning(
+            "snapshot_restore_refused",
+            flight_number=flight_number,
+            origin=origin,
+            departure_date=date,
+            snapshot_sequence=snapshot_sequence,
+            differing_fields=sorted(differing),
+        )
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "message": (
+                    "Snapshot differs from latest in compared fields; "
+                    "confirm each differing field to restore."
+                ),
+                "differingFields": sorted(differing),
+                "deltas": differing,
+            },
+        )
+
+    restored = []
+    for snapshot_type, source_sequence, data in pending:
         data.pop("_id", None)
         data.pop("_raw", None)
         data["fetchedAt"] = now_iso
 
-        db[target_collection].insert_one(data)
+        db[snapshot_type].insert_one(data)
         restored.append({
             "snapshotType": snapshot_type,
-            "targetCollection": target_collection,
-            "sourceSequence": snap.get("sequenceNumber"),
+            "targetCollection": snapshot_type,
+            "sourceSequence": source_sequence,
         })
-
-    if not restored:
-        raise HTTPException(
-            status_code=404, detail="No snapshots found to restore")
 
     return {
         "flightNumber": flight_number,

@@ -769,9 +769,11 @@ export interface SnapshotMeta {
   checksum?: string;
 }
 
+export type SnapshotDeltaValue = string | number | string[] | null;
+
 export interface SnapshotDeltaItem {
-  selected: string | number | null;
-  latest: string | number | null;
+  selected: SnapshotDeltaValue;
+  latest: SnapshotDeltaValue;
   diff: number | null;
   changed: boolean;
 }
@@ -782,7 +784,15 @@ export interface SnapshotCompareTypeResult {
   selectedSequence?: number;
   latestSequence?: number;
   changed?: boolean;
+  comparedFields?: string[];
   deltas?: Record<string, SnapshotDeltaItem>;
+}
+
+export interface SnapshotRestoreRequest {
+  /** `<snapshotType>.<field>` → selected value, for every compared field that differs from latest. */
+  confirm: Record<string, SnapshotDeltaValue>;
+  /** snapshotType → latestSequence the confirmation was made against. */
+  latestSequences?: Record<string, number>;
 }
 
 export interface SnapshotCompareResponse {

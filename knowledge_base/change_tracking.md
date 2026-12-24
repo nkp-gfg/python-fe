@@ -115,7 +115,7 @@ doc_codes = {"DOCS", "DOCA", "DOCV", "DCVI"}
 | `GET /flights/{fn}/changes/summary` | GET | Count changes by type |
 | `GET /flights/{fn}/snapshots` | GET | List snapshot metadata (without data) |
 | `GET /flights/{fn}/snapshots/compare` | GET | Compare snapshot sequence against latest — returns deltas |
-| `POST /flights/{fn}/snapshots/{seq}/restore` | POST | Restore historical snapshot version |
+| `POST /flights/{fn}/snapshots/{seq}/restore` | POST | Restore historical snapshot version; returns 409 unless every compared field that differs from latest is confirmed in the body (`confirm`, optional `latestSequences`) |
 
 ## Unit Tests (`backend/tests/test_differ.py`)
 

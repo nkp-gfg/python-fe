@@ -31,8 +31,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
-import type { FlightStatusRecord, ClassCounts, SnapshotMeta } from "@/lib/types";
+import { cn, formatSnapshotDeltaValue } from "@/lib/utils";
+import type { FlightStatusRecord, ClassCounts, SnapshotMeta, SnapshotRestoreRequest } from "@/lib/types";
 
 interface StatusHistoryProps {
   flightNumber: string;
@@ -427,7 +427,7 @@ function SnapshotsCard({
                             <div key={field} className="text-[11px] flex items-center justify-between gap-3">
                               <span className="text-muted-foreground">{field}</span>
                               <span>
-                                {String(d.selected)} <span className="text-muted-foreground">→</span> {String(d.latest)}
+                                {formatSnapshotDeltaValue(d.selected)} <span className="text-muted-foreground">→</span> {formatSnapshotDeltaValue(d.latest)}
                                 {typeof d.diff === "number" && (
                                   <span className="ml-1 text-muted-foreground">({d.diff > 0 ? `+${d.diff}` : d.diff})</span>
                                 )}
@@ -435,7 +435,9 @@ function SnapshotsCard({
                             </div>
                           ))}
                         {Object.values(value.deltas).every((d) => !d.changed) && (
-                          <div className="text-[11px] text-muted-foreground">No changes.</div>
+                          <div className="text-[11px] text-muted-foreground">
+                            No changes in compared fields: {(value.comparedFields ?? Object.keys(value.deltas)).join(", ")}
+                          </div>
                         )}
                       </div>
                     )}
@@ -599,14 +601,37 @@ export function StatusHistory({
 
   async function handleRestore() {
     if (!selectedSnapshotSequence || restoring) return;
-    const ok = window.confirm(
-      `Restore snapshot #${selectedSnapshotSequence} as latest data for this flight? This writes new latest documents.`,
-    );
-    if (!ok) return;
     try {
       setRestoring(true);
-      await restoreSnapshotVersion(flightNumber, selectedSnapshotSequence, origin, date);
+      const preview = await compareSnapshot(flightNumber, selectedSnapshotSequence, origin, date);
+      const confirm: SnapshotRestoreRequest["confirm"] = {};
+      const latestSequences: Record<string, number> = {};
+      const differingLines: string[] = [];
+      for (const [type, result] of Object.entries(preview.types)) {
+        if (!result.available) continue;
+        if (typeof result.latestSequence === "number") latestSequences[type] = result.latestSequence;
+        for (const [field, delta] of Object.entries(result.deltas ?? {})) {
+          if (!delta.changed) continue;
+          confirm[`${type}.${field}`] = delta.selected;
+          differingLines.push(
+            `• ${type}.${field}: ${formatSnapshotDeltaValue(delta.latest)} → ${formatSnapshotDeltaValue(delta.selected)}`,
+          );
+        }
+      }
+      const summary = differingLines.length === 0
+        ? "It matches the latest snapshot in every compared field."
+        : `It differs from the latest snapshot in these fields, which will be replaced (latest → restored):\n${differingLines.join("\n")}`;
+      const ok = window.confirm(
+        `Restore snapshot #${selectedSnapshotSequence} as latest data for this flight? This writes new latest documents.\n\n${summary}`,
+      );
+      if (!ok) return;
+      await restoreSnapshotVersion(flightNumber, selectedSnapshotSequence, origin, date, {
+        confirm,
+        latestSequences,
+      });
       onRestoreComplete?.();
+    } catch (err) {
+      window.alert(`Restore refused: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setRestoring(false);
     }
