@@ -164,6 +164,11 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>Class: {seg.bookingClass}</span>
+              {seg.priority?.trim() && (
+                <span className="font-medium text-foreground">
+                  Priority listing: <span className="font-mono">{seg.priority.trim()}</span>{" "}
+                </span>
+              )}
               <span>Departs: {seg.departureDate}</span>
               {seg.aircraftType && <span>Aircraft: {seg.aircraftType}</span>}
               {seg.bagCount > 0 && <span>Bags: {seg.bagCount} ({safeText(seg.totalBagWeight)})</span>}
