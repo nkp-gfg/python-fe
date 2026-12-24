@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { fetchFlights, fetchDashboard, fetchFlightTree } from "@/lib/api";
-import type { FlightListItem } from "@/lib/types";
+import type { CabinBreakdown, FlightListItem } from "@/lib/types";
 import { PassengerTree } from "@/components/dashboard/passenger-tree";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -374,9 +374,6 @@ function ComparisonColumn({
   const overview = data.overview;
   const state = data.stateSummary;
   const route = data.route;
-  const ep = a.economy.passengers;
-  const bp = a.business.passengers;
-  const es = a.economy.staff;
 
   return (
     <div className="space-y-3">
@@ -462,36 +459,17 @@ function ComparisonColumn({
             Passenger Breakdown
           </div>
 
-          {/* Economy */}
-          <div className="mb-3">
-            <div className="text-xs font-semibold text-emerald-400 mb-1.5">
-              Economy ({a.economy.total})
-            </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              <BadgeBox type="M" value={ep.male} />
-              <BadgeBox type="F" value={ep.female} />
-              <BadgeBox type="C" value={ep.children} />
-              <BadgeBox type="I" value={ep.infants} />
-            </div>
-            {es.total > 0 && (
-              <div className="mt-1.5 text-xs text-purple-400">
-                Staff: {es.total} ({es.male > 0 ? `M:${es.male} ` : ""}{es.female > 0 ? `F:${es.female}` : ""})
-              </div>
-            )}
-          </div>
-
-          {/* Business */}
-          <div>
-            <div className="text-xs font-semibold text-amber-400 mb-1.5">
-              Business ({a.business.total})
-            </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              <BadgeBox type="M" value={bp.male} />
-              <BadgeBox type="F" value={bp.female} />
-              <BadgeBox type="C" value={bp.children} />
-              <BadgeBox type="I" value={bp.infants} />
-            </div>
-          </div>
+          <CabinBreakdownBlock
+            label="Economy"
+            cabin={a.economy}
+            accent="text-emerald-400"
+            className="mb-3"
+          />
+          <CabinBreakdownBlock
+            label="Business"
+            cabin={a.business}
+            accent="text-amber-400"
+          />
         </CardContent>
       </Card>
 
@@ -532,6 +510,39 @@ function MiniStat({
         <div className="text-[10px] text-muted-foreground">{label}</div>
       </CardContent>
     </Card>
+  );
+}
+
+function CabinBreakdownBlock({
+  label,
+  cabin,
+  accent,
+  className,
+}: {
+  label: string;
+  cabin: CabinBreakdown;
+  accent: string;
+  className?: string;
+}) {
+  const p = cabin.passengers;
+  const s = cabin.staff;
+  return (
+    <div className={className}>
+      <div className={`text-xs font-semibold ${accent} mb-1.5`}>
+        {label} ({cabin.total})
+      </div>
+      <div className="grid grid-cols-4 gap-1.5">
+        <BadgeBox type="M" value={p.male} />
+        <BadgeBox type="F" value={p.female} />
+        <BadgeBox type="C" value={p.children} />
+        <BadgeBox type="I" value={p.infants} />
+      </div>
+      {s.total > 0 && (
+        <div className="mt-1.5 text-xs text-purple-400">
+          Staff: {s.total} ({s.male > 0 ? `M:${s.male} ` : ""}{s.female > 0 ? `F:${s.female}` : ""})
+        </div>
+      )}
+    </div>
   );
 }
 
