@@ -443,6 +443,7 @@ def _categorize_event(change_type: str) -> str:
         "PASSENGER_REMOVED": "booking",
         "CHECKED_IN": "checkin",
         "BOARDED": "boarding",
+        "BOARDING_PASS_CHANGE": "boardingPass",
         "CABIN_CHANGE": "upgrade",
         "CLASS_CHANGE": "upgrade",
         "UPGRADE_CONFIRMED": "upgrade",
@@ -496,6 +497,11 @@ def _describe_event(change: dict) -> str:
 
     if change_type == "BAG_COUNT_CHANGE":
         return f"Bag count changed: {old_val} → {new_val}"
+
+    if change_type == "BOARDING_PASS_CHANGE":
+        if str(new_val).lower() == "true":
+            return "Boarding pass issued"
+        return "Boarding pass voided"
 
     if change_type == "STATUS_CHANGE":
         return f"Flight status: {old_val} → {new_val}"
@@ -715,7 +721,7 @@ def get_activity_feed(
     limit: int = Query(50, ge=1, le=200),
     categories: str = Query(
         None,
-        description="Comma-separated categories: boarding,checkin,upgrade,flight"
+        description="Comma-separated categories: boarding,boardingPass,checkin,upgrade,flight"
     ),
 ):
     """
@@ -735,6 +741,7 @@ def get_activity_feed(
         # Map categories to change types
         category_map = {
             "boarding": ["BOARDED"],
+            "boardingPass": ["BOARDING_PASS_CHANGE"],
             "checkin": ["CHECKED_IN"],
             "upgrade": ["CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"],
             "flight": ["STATUS_CHANGE", "GATE_CHANGE", "TERMINAL_CHANGE"],
