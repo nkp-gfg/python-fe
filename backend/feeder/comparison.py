@@ -4,6 +4,7 @@ Compares Sabre passenger data (MongoDB) against OTP flight data (PostgreSQL)
 using vectorized operations for performance at scale (100+ flights).
 """
 
+import json
 import logging
 from datetime import datetime, timezone
 from typing import Callable
@@ -99,33 +100,55 @@ def load_otp_flights(date: str, flight_numbers: list[str] | None = None) -> pl.D
             "otp_depUtc": pl.Utf8, "otp_aircraft": pl.Utf8,
         })
 
-    import json
+    schema = {
+        "flightNumber": pl.Utf8, "origin": pl.Utf8,
+        "otp_status": pl.Utf8, "otp_totalPax": pl.Int64,
+        "otp_depUtc": pl.Utf8, "otp_aircraft": pl.Utf8,
+    }
 
     result = []
     for r in rows:
-        counts = r.get("passenger_counts")
-        total = 0
-        if counts:
-            items = counts if isinstance(counts, list) else json.loads(counts)
-            total = sum(int(p.get("Count", 0)) for p in items)
-
         result.append({
             "flightNumber": str(r.get("flight_number", "")).strip(),
             "origin": r.get("scheduled_origin", ""),
             "otp_status": r.get("flight_status", ""),
-            "otp_totalPax": total,
+            "otp_totalPax": _sum_passenger_counts(r.get("passenger_counts")),
             "otp_depUtc": str(r.get("scheduled_departure_utc", "") or ""),
             "otp_aircraft": r.get("aircraft_type", ""),
         })
 
     if not result:
-        return pl.DataFrame(schema={
-            "flightNumber": pl.Utf8, "origin": pl.Utf8,
-            "otp_status": pl.Utf8, "otp_totalPax": pl.Int64,
-            "otp_depUtc": pl.Utf8, "otp_aircraft": pl.Utf8,
-        })
+        return pl.DataFrame(schema=schema)
 
-    return pl.DataFrame(result)
+    return pl.DataFrame(result, schema=schema)
+
+
+def _sum_passenger_counts(counts) -> int | None:
+    """Total an OTP ``passenger_counts`` value.
+
+    Returns None when the value is absent or unreadable so it is never
+    mistaken for a confirmed zero. An empty list is a confirmed zero.
+    """
+    if isinstance(counts, (str, bytes, bytearray)):
+        try:
+            counts = json.loads(counts)
+        except ValueError:
+            return None
+    if not isinstance(counts, list):
+        return None
+
+    total = 0
+    for item in counts:
+        if not isinstance(item, dict):
+            return None
+        count = item.get("Count")
+        if count is None or isinstance(count, bool):
+            return None
+        try:
+            total += int(count)
+        except (TypeError, ValueError):
+            return None
+    return total
 
 
 def load_sabre_passengers(date: str, flight_numbers: list[str] | None = None) -> pl.DataFrame:
@@ -226,23 +249,29 @@ def compare_flights_for_date(
             "otp_status": row.get("otp_status"),
         })
 
-    # 3. Passenger count mismatches (both sources have data)
+    # 3. Passenger count mismatches (both sources have data). A missing OTP
+    # count is reported rather than treated as agreeing with Sabre.
     both = joined.filter(
         pl.col("sabre_status").is_not_null() & pl.col(
             "otp_status").is_not_null()
     )
     pax_mismatch = both.filter(
-        (pl.col("sabre_totalPax") != pl.col("otp_totalPax"))
-        & (pl.col("otp_totalPax") > 0)
+        pl.col("sabre_totalPax").ne_missing(pl.col("otp_totalPax"))
     )
     for row in pax_mismatch.iter_rows(named=True):
-        diff = (row.get("sabre_totalPax") or 0) - \
-            (row.get("otp_totalPax") or 0)
+        sabre_total = row.get("sabre_totalPax")
+        otp_total = row.get("otp_totalPax")
+        if sabre_total is None or otp_total is None:
+            diff = None
+            message = f"Sabre has {sabre_total} pax, OTP has {otp_total} (count missing)"
+        else:
+            diff = sabre_total - otp_total
+            message = f"Sabre has {sabre_total} pax, OTP has {otp_total} (diff: {diff:+d})"
         anomalies.append({
             "type": "PAX_COUNT_MISMATCH",
             "flightNumber": row["flightNumber"],
             "origin": row["origin"],
-            "message": f"Sabre has {row.get('sabre_totalPax')} pax, OTP has {row.get('otp_totalPax')} (diff: {diff:+d})",
+            "message": message,
             "sabre_totalPax": row.get("sabre_totalPax"),
             "otp_totalPax": row.get("otp_totalPax"),
             "difference": diff,
