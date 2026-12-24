@@ -85,6 +85,22 @@ def _make_change(flight_info, change_type, before_snap_id, after_snap_id,
     return doc
 
 
+def _aircraft_change(flight_info, before_id, after_id, field, old, new):
+    """Return an AIRCRAFT_CHANGE record if the equipment value differs.
+
+    A missing value and an empty string both mean "not reported" and are
+    treated as equal, so older snapshots without the field do not fire.
+    """
+    old = old or ""
+    new = new or ""
+    if old == new:
+        return []
+    return [_make_change(
+        flight_info, "AIRCRAFT_CHANGE", before_id, after_id,
+        field=field, old_value=old, new_value=new,
+    )]
+
+
 # ── Flight Status Diff ────────────────────────────────────────────────────
 
 def diff_flight_status(before_snap, after_snap, flight_info):
@@ -123,6 +139,15 @@ def diff_flight_status(before_snap, after_snap, flight_info):
             field="terminal",
             old_value=before.get("terminal"),
             new_value=after.get("terminal"),
+        ))
+
+    # Aircraft swap (equipment type / tail number)
+    before_aircraft = before.get("aircraft") or {}
+    after_aircraft = after.get("aircraft") or {}
+    for key in ("type", "registration"):
+        changes.extend(_aircraft_change(
+            flight_info, before_id, after_id, f"aircraft.{key}",
+            before_aircraft.get(key), after_aircraft.get(key),
         ))
 
     # Boarding time change
@@ -186,6 +211,11 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
     before_id = before_snap["snapshotId"]
     after_id = after_snap["snapshotId"]
     changes = []
+
+    changes.extend(_aircraft_change(
+        flight_info, before_id, after_id, "aircraftType",
+        before.get("aircraftType"), after.get("aircraftType"),
+    ))
 
     before_pax = {_pax_key(p): p for p in before.get("passengers", [])}
     after_pax = {_pax_key(p): p for p in after.get("passengers", [])}

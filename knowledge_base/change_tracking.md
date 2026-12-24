@@ -36,6 +36,7 @@ DIFF_FUNCTIONS = {
 | `TERMINAL_CHANGE` | `terminal` field differs | oldValue/newValue |
 | `BOARDING_TIME_CHANGE` | `boardingTime` field differs | oldValue/newValue |
 | `JUMPSEAT_CHANGE` | Cockpit or cabin jump seat counts change | metadata: jumpSeatType, field |
+| `AIRCRAFT_CHANGE` | `aircraft.type` or `aircraft.registration` differs (also `aircraftType` in `diff_passenger_list`) | field, oldValue/newValue |
 | `COUNT_CHANGE` | Per-class booked/onBoard/boardingPasses change | field = `{class}.{metric}` |
 
 ### Passenger List Changes (`diff_passenger_list`)
