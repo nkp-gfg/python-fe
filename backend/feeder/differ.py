@@ -55,6 +55,46 @@ def _classify_upgrade_type(passenger):
     return None
 
 
+LOYALTY_EDIT_CODES = frozenset({"FF", "GLD", "SLV", "BLU", "PLT", "DIA"})
+DOCUMENT_EDIT_CODES = frozenset({"DOCS", "DOCA", "DOCV", "DCVI"})
+# Mobility / assistance SSRs and APP (Advance Passenger Processing) that
+# ground staff act on; WCHR/WCHS/WCHC also drive the wheelchair insights.
+OPERATIONAL_EDIT_CODES = frozenset({
+    "WCHR", "WCHS", "WCHC", "WCMP", "WCOB", "WCBD", "WCBW", "WCLB",
+    "BLND", "DEAF", "DPNA", "MEDA", "MAAS", "STCR", "UMNR",
+    "APP",
+})
+
+_EDIT_CODE_CHANGE_TYPES = (
+    (LOYALTY_EDIT_CODES, "LOYALTY_STATUS_ADDED", "LOYALTY_STATUS_REMOVED"),
+    (DOCUMENT_EDIT_CODES, "DOCUMENT_ADDED", "DOCUMENT_REMOVED"),
+    (OPERATIONAL_EDIT_CODES, "OPERATIONAL_CODE_ADDED", "OPERATIONAL_CODE_REMOVED"),
+)
+
+
+def _normalize_edit_codes(codes):
+    if not codes:
+        return set()
+    if isinstance(codes, str):
+        codes = [codes]
+    return {str(code).strip().upper() for code in codes if str(code).strip()}
+
+
+def _edit_code_change_type(code, added):
+    """Return the change type for a tracked edit code, or None if untracked."""
+    for codes, added_type, removed_type in _EDIT_CODE_CHANGE_TYPES:
+        if code in codes:
+            return added_type if added else removed_type
+    return None
+
+
+def _edit_code_metadata(code):
+    metadata = {"editCode": code}
+    if code in LOYALTY_EDIT_CODES:
+        metadata["loyaltyTier"] = code
+    return metadata
+
+
 def _make_change(flight_info, change_type, before_snap_id, after_snap_id,
                  passenger=None, field=None, old_value=None, new_value=None,
                  metadata=None):
@@ -354,31 +394,32 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
                     metadata={"upgradeType": _classify_upgrade_type(a)},
                 ))
 
-        # Edit code changes (loyalty status, document status, etc.)
-        before_codes = set(b.get("editCodes", []))
-        after_codes = set(a.get("editCodes", []))
+        # Edit code changes (loyalty status, document status, special services)
+        before_codes = _normalize_edit_codes(b.get("editCodes"))
+        after_codes = _normalize_edit_codes(a.get("editCodes"))
         new_codes = after_codes - before_codes
         removed_codes = before_codes - after_codes
 
-        # Track important edit code changes
-        loyalty_codes = {"FF", "GLD", "SLV", "BLU", "PLT", "DIA"}
-        doc_codes = {"DOCS", "DOCA", "DOCV", "DCVI"}
-
-        for code in new_codes:
-            if code in loyalty_codes:
+        for code in sorted(new_codes):
+            change_type = _edit_code_change_type(code, added=True)
+            if change_type:
                 changes.append(_make_change(
-                    flight_info, "LOYALTY_STATUS_ADDED", before_id, after_id,
+                    flight_info, change_type, before_id, after_id,
                     passenger=a,
                     field="editCodes",
                     new_value=code,
-                    metadata={"loyaltyTier": code},
+                    metadata=_edit_code_metadata(code),
                 ))
-            elif code in doc_codes:
+
+        for code in sorted(removed_codes):
+            change_type = _edit_code_change_type(code, added=False)
+            if change_type:
                 changes.append(_make_change(
-                    flight_info, "DOCUMENT_ADDED", before_id, after_id,
+                    flight_info, change_type, before_id, after_id,
                     passenger=a,
                     field="editCodes",
-                    new_value=code,
+                    old_value=code,
+                    metadata=_edit_code_metadata(code),
                 ))
 
     logger.info("Passenger list diff: %d changes detected", len(changes))

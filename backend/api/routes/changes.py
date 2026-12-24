@@ -451,7 +451,11 @@ def _categorize_event(change_type: str) -> str:
         "PAX_TYPE_CHANGE": "booking",
         "PRIORITY_CHANGE": "standby",
         "LOYALTY_STATUS_ADDED": "loyalty",
+        "LOYALTY_STATUS_REMOVED": "loyalty",
         "DOCUMENT_ADDED": "document",
+        "DOCUMENT_REMOVED": "document",
+        "OPERATIONAL_CODE_ADDED": "special_service",
+        "OPERATIONAL_CODE_REMOVED": "special_service",
         "STATUS_CHANGE": "flight",
         "GATE_CHANGE": "flight",
         "TERMINAL_CHANGE": "flight",
@@ -523,8 +527,20 @@ def _describe_event(change: dict) -> str:
     if change_type == "LOYALTY_STATUS_ADDED":
         return f"Loyalty status added: {new_val}"
 
+    if change_type == "LOYALTY_STATUS_REMOVED":
+        return f"Loyalty status removed: {old_val}"
+
     if change_type == "DOCUMENT_ADDED":
         return f"Document verified: {new_val}"
+
+    if change_type == "DOCUMENT_REMOVED":
+        return f"Document code removed: {old_val}"
+
+    if change_type == "OPERATIONAL_CODE_ADDED":
+        return f"Special service code added: {new_val}"
+
+    if change_type == "OPERATIONAL_CODE_REMOVED":
+        return f"Special service code removed: {old_val}"
 
     if change_type == "JUMPSEAT_CHANGE":
         return f"Jump seat status changed"
@@ -741,6 +757,9 @@ def get_activity_feed(
             "standby": ["PRIORITY_CHANGE"],
             "seat": ["SEAT_CHANGE"],
             "booking": ["PASSENGER_ADDED", "PASSENGER_REMOVED"],
+            "loyalty": ["LOYALTY_STATUS_ADDED", "LOYALTY_STATUS_REMOVED"],
+            "document": ["DOCUMENT_ADDED", "DOCUMENT_REMOVED"],
+            "special_service": ["OPERATIONAL_CODE_ADDED", "OPERATIONAL_CODE_REMOVED"],
         }
         selected_types = []
         for cat in category_list:

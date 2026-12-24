@@ -76,6 +76,8 @@ const CHANGE_LABELS: Record<string, string> = {
   RESERVATION_PARTY_CHANGE: "Party Change", TERMINAL_CHANGE: "Terminal",
   GATE_CHANGE: "Gate Change", STATUS_CHANGE: "Status Change",
   BOARDING_TIME_CHANGE: "Board Time",
+  LOYALTY_STATUS_REMOVED: "Loyalty Removed", DOCUMENT_REMOVED: "Doc Removed",
+  OPERATIONAL_CODE_ADDED: "SSR Added", OPERATIONAL_CODE_REMOVED: "SSR Removed",
 };
 
 const CLASS_COLORS: Record<string, string> = {

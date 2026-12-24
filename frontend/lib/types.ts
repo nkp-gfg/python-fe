@@ -1076,6 +1076,7 @@ export type FlightEventCategory =
   | "standby"
   | "loyalty"
   | "document"
+  | "special_service"
   | "capacity"
   | "reservation"
   | "snapshot"
