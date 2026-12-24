@@ -55,7 +55,7 @@ const MEAL_NAMES: Record<string, string> = {
   VJML: "Vegetarian Jain", VGML: "Vegan", BLML: "Bland", DBML: "Diabetic",
   MOML: "Muslim", LCML: "Low Calorie", VOML: "Vegetarian Oriental",
   GFML: "Gluten Free", VLML: "Vegetarian Lacto", LFML: "Low Fat",
-  NLML: "No Salt", KSML: "Kosher", LSML: "Low Sodium", SPML: "Special",
+  NLML: "Non-lactose", KSML: "Kosher", LSML: "Low Sodium", SPML: "Special",
   SFML: "Seafood", BBML: "Baby", RVML: "Raw Vegan",
 };
 
@@ -828,7 +828,9 @@ function AnalyticsDashboard({ data }: { data: NetworkAnalyticsResponse }) {
   [loyaltyDistribution]);
 
   const mealChart = useMemo(() => ({
-    labels: mealDistribution.map((m) => MEAL_NAMES[m.mealCode] ?? m.mealCode),
+    labels: mealDistribution.map((m) =>
+      MEAL_NAMES[m.mealCode] ? `${MEAL_NAMES[m.mealCode]} (${m.mealCode})` : m.mealCode,
+    ),
     values: mealDistribution.map((m) => m.count),
   }), [mealDistribution]);
 
