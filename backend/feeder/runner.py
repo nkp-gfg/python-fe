@@ -30,6 +30,7 @@ from backend.feeder.converter import _strip_ns, convert_flight_status, convert_p
 from backend.feeder.differ import detect_changes
 from backend.sabre.client import SabreClient, SabreError
 from backend.sabre import templates
+import copy
 import json
 import sys
 import os
@@ -179,30 +180,137 @@ def _extract_passenger_info_list(raw):
 
 
 def _set_passenger_info_list(raw, pax_list):
-    """Set the PassengerInfo list back into the raw dict."""
-    for k, v in (raw or {}).items():
+    """Set the PassengerInfo list back into the raw dict.
+
+    Creates the PassengerInfoList / PassengerInfo elements when the base
+    response had none, so travelers from later displays are not dropped.
+    """
+    if raw is None:
+        return
+    for k, v in raw.items():
         if _strip_ns_key(k) == "PassengerInfoList":
-            for k2 in list((v or {}).keys()):
+            if not isinstance(v, dict):
+                v = {}
+                raw[k] = v
+            for k2 in list(v.keys()):
                 if _strip_ns_key(k2) == "PassengerInfo":
                     v[k2] = pax_list
                     return
+            v["PassengerInfo"] = pax_list
+            return
+    raw["PassengerInfoList"] = {"PassengerInfo": pax_list}
 
 
 def _pax_dedup_key(p):
     """Build a dedup key from a raw passenger dict."""
     if isinstance(p, dict):
-        pnr_raw = p.get("PNRLocator") or p.get("v4:PNRLocator", "")
+        p = _strip_ns(p)
+        pnr_raw = p.get("PNRLocator", "")
         if isinstance(pnr_raw, dict):
             pnr = pnr_raw.get("#text", "")
         else:
             pnr = str(pnr_raw)
-        name = p.get("Name_Details") or p.get("v4:Name_Details", {})
+        name = p.get("Name_Details", {})
         if not isinstance(name, dict):
             name = {}
-        last = name.get("LastName", name.get("v4:LastName", ""))
-        pid = p.get("PassengerID", p.get("v4:PassengerID", ""))
+        last = name.get("LastName", "")
+        pid = p.get("PassengerID", "")
         return f"{pnr}|{last}|{pid}"
     return str(id(p))
+
+
+# Repeating child element of each per-passenger list container. Items from a
+# later display are unioned into the base traveler's container.
+_PAX_LIST_CONTAINERS = {
+    "AEDetailsList": "AEDetails",
+    "MissingBagList": "MissingBagDetails",
+    "EditCodeList": "EditCode",
+}
+
+
+def _is_empty_element(value):
+    return value is None or value == "" or value == {} or value == []
+
+
+def _as_list(value):
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
+def _union_list_container(base_container, later_container, item_name):
+    """Merge the repeated items of a later list container into the base one."""
+    item_key = next(
+        (k for k in base_container if _strip_ns_key(k) == item_name), None)
+    later_items = []
+    for k, v in later_container.items():
+        if _strip_ns_key(k) == item_name:
+            later_items.extend(_as_list(v))
+    if item_key is None:
+        item_key = next(
+            (k for k in later_container if _strip_ns_key(k) == item_name),
+            item_name)
+        items = []
+    else:
+        items = _as_list(base_container[item_key])
+    seen = [_strip_ns(item) for item in items]
+    merged = list(items)
+    for item in later_items:
+        normalized = _strip_ns(item)
+        if normalized not in seen:
+            merged.append(copy.deepcopy(item))
+            seen.append(normalized)
+    if merged:
+        base_container[item_key] = merged
+
+
+def _merge_passenger_elements(base, later):
+    """Copy elements a later display returns onto an already-listed traveler.
+
+    Elements the base traveler lacks (e.g. AEDetailsList on the AE display,
+    MissingBagList on the BP/BT display) are added; list containers are
+    unioned; scalar fields already on the base traveler are kept.
+    """
+    if not isinstance(base, dict) or not isinstance(later, dict):
+        return
+    base_keys = {_strip_ns_key(k): k for k in base}
+    for key, value in later.items():
+        name = _strip_ns_key(key)
+        if _is_empty_element(value):
+            continue
+        existing_key = base_keys.get(name)
+        if existing_key is None:
+            base[key] = copy.deepcopy(value)
+            base_keys[name] = key
+            continue
+        existing = base[existing_key]
+        if _is_empty_element(existing):
+            base[existing_key] = copy.deepcopy(value)
+        elif (name in _PAX_LIST_CONTAINERS
+              and isinstance(existing, dict) and isinstance(value, dict)):
+            _union_list_container(
+                existing, value, _PAX_LIST_CONTAINERS[name])
+
+
+def _merge_passenger_lists(merged_raw, later_raw):
+    """Merge a later GetPassengerList display into the accumulated response."""
+    later_pax = _extract_passenger_info_list(later_raw)
+    if not later_pax:
+        return
+    base_pax_list = list(_extract_passenger_info_list(merged_raw))
+    by_key = {}
+    for p in base_pax_list:
+        by_key.setdefault(_pax_dedup_key(p), p)
+    for p in later_pax:
+        key = _pax_dedup_key(p)
+        existing = by_key.get(key)
+        if existing is None:
+            new_pax = copy.deepcopy(p)
+            base_pax_list.append(new_pax)
+            by_key[key] = new_pax
+        else:
+            _merge_passenger_elements(existing, p)
+    _set_passenger_info_list(merged_raw, base_pax_list)
 
 
 # ── Pipeline helpers ──────────────────────────────────────────────────────
@@ -232,10 +340,11 @@ def _lookup_flight_sequence_number(flight_number, origin, departure_date):
 
 def _process_api_call(api_type, snapshot_type, flight_info,
                       raw_data, raw_xml, meta, converter_fn, converter_args,
-                      flight_sequence_number=None):
+                      flight_sequence_number=None, request_id=None):
     """
     Execute the 3-layer storage pipeline for one API call:
-    1. Store raw request/response
+    1. Store raw request/response (skipped when the caller already archived
+       the raw responses and passes their ``request_id``)
     2. Convert + store snapshot
     3. Diff against previous snapshot + store changes
     4. Update flight current state
@@ -246,17 +355,18 @@ def _process_api_call(api_type, snapshot_type, flight_info,
     dep_date = flight_info["departureDate"]
 
     # Layer 1: Raw archive
-    request_id = storage.store_raw_request(
-        api_type=api_type,
-        flight_info=flight_info,
-        request_xml=meta["requestXml"],
-        response_xml=raw_xml,
-        response_json=raw_data,
-        http_status=meta["httpStatus"],
-        duration_ms=meta["durationMs"],
-        session_token=meta.get("sessionToken"),
-        conversation_id=meta.get("conversationId"),
-    )
+    if request_id is None:
+        request_id = storage.store_raw_request(
+            api_type=api_type,
+            flight_info=flight_info,
+            request_xml=meta["requestXml"],
+            response_xml=raw_xml,
+            response_json=raw_data,
+            http_status=meta["httpStatus"],
+            duration_ms=meta["durationMs"],
+            session_token=meta.get("sessionToken"),
+            conversation_id=meta.get("conversationId"),
+        )
 
     # Layer 2: Convert and store snapshot
     converted = converter_fn(*converter_args)
@@ -446,6 +556,7 @@ def run_feeder(flights, progress_callback=None):
             merged_raw = None
             merged_xml_parts = []
             merged_meta = None
+            merged_request_id = None
             pax_call_statuses = []
 
             for label, codes in pax_calls:
@@ -453,31 +564,34 @@ def run_feeder(flights, progress_callback=None):
                     raw, xml, meta = client.get_passenger_list(
                         airline, fn, dep_date, origin,
                         display_codes=codes)
+
+                    # Archive every display response; the merge below
+                    # rewrites the passenger list in place.
+                    call_request_id = storage.store_raw_request(
+                        api_type="PassengerList",
+                        flight_info=flight_info,
+                        request_xml=meta["requestXml"],
+                        response_xml=xml,
+                        response_json=raw,
+                        http_status=meta["httpStatus"],
+                        duration_ms=meta["durationMs"],
+                        session_token=meta.get("sessionToken"),
+                        conversation_id=meta.get("conversationId"),
+                    )
                     pax_call_statuses.append(
-                        {"call": label, "status": "success"})
+                        {"call": label, "status": "success",
+                         "requestId": call_request_id})
+                    merged_xml_parts.append(xml)
 
                     if merged_raw is None:
                         # First successful call: use as base
-                        merged_raw = raw
-                        merged_xml_parts.append(xml)
+                        merged_raw = copy.deepcopy(raw)
                         merged_meta = meta
+                        merged_request_id = call_request_id
                     else:
-                        # Merge: append passengers from subsequent calls
-                        merged_xml_parts.append(xml)
-                        subsequent_pax = _extract_passenger_info_list(raw)
-                        if subsequent_pax:
-                            base_pax_list = _extract_passenger_info_list(
-                                merged_raw)
-                            # De-duplicate by PNR + LastName + PassengerID
-                            existing_keys = set()
-                            for p in base_pax_list:
-                                existing_keys.add(_pax_dedup_key(p))
-                            for p in subsequent_pax:
-                                if _pax_dedup_key(p) not in existing_keys:
-                                    base_pax_list.append(p)
-                                    existing_keys.add(_pax_dedup_key(p))
-                            # Update the merged raw with combined list
-                            _set_passenger_info_list(merged_raw, base_pax_list)
+                        # De-duplicate by PNR + LastName + PassengerID and
+                        # merge later-display elements onto repeat travelers
+                        _merge_passenger_lists(merged_raw, raw)
 
                 except SabreError as e:
                     logger.warning("passenger_list_partial_fail",
@@ -494,6 +608,7 @@ def run_feeder(flights, progress_callback=None):
                         convert_passenger_list, (merged_raw, airline,
                                                  fn, dep_date, origin),
                         flight_sequence_number=flight_seq,
+                        request_id=merged_request_id,
                     )
                     flight_result["apis"]["passengerList"] = {
                         "status": "success",

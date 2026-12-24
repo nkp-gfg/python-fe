@@ -438,6 +438,29 @@ export interface SabreJobStatus {
 
 // --- Passenger Table Types ---
 
+export interface PassengerAirExtra {
+  itemId: string;
+  code: string;
+  groupCode: string;
+  subCode: string;
+  statusCode: string;
+  description: string;
+  usedEMD: boolean;
+  quantityUsed: number;
+  quantityBought: number;
+  purchaseDate: string;
+  purchaseTime: string;
+  disassociated: boolean;
+  marketingAirline: string;
+  marketingFlight: string;
+  origin: string;
+  destination: string;
+  emdNumber: string;
+  emdCouponNumber: string;
+  totalPrice: string;
+  currency: string;
+}
+
 export interface PassengerRecord {
   lastName: string;
   firstName: string;
@@ -478,6 +501,8 @@ export interface PassengerRecord {
   vcrInUse?: boolean;
   vcrAirlineNumber?: string;
   vcrCouponNumber?: string;
+  airExtras?: PassengerAirExtra[];
+  missingBags?: { airline: string; bagTagNumber: string; comments1: string; comments2: string }[];
   // Enriched from reservations (cross-referenced)
   specialMeal?: string;
   wheelchairCode?: string;

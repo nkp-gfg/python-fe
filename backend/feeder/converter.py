@@ -300,6 +300,50 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
                     "segmentStatus": br.get("SegmentStatus", ""),
                 })
 
+        air_extras = []
+        for ae in _ensure_list(
+            (p.get("AEDetailsList") or {}).get("AEDetails", [])
+        ):
+            if not isinstance(ae, dict):
+                continue
+            emd = ae.get("EMDTicketNumber", "")
+            price = ae.get("PriceDetails") or {}
+            total_price = price.get("TotalPrice", "") if isinstance(price, dict) else ""
+            air_extras.append({
+                "itemId": ae.get("ItemID", ""),
+                "code": ae.get("Code", ""),
+                "groupCode": ae.get("ATPCOGroupCode", ""),
+                "subCode": ae.get("ATPCOSubCode", ""),
+                "statusCode": ae.get("StatusCode", ""),
+                "description": ae.get("Description", ""),
+                "usedEMD": str(ae.get("UsedEMD", "false")).lower() == "true",
+                "quantityUsed": _safe_int(ae.get("QuantityUsed")),
+                "quantityBought": _safe_int(ae.get("QuantityBought")),
+                "purchaseDate": ae.get("PurchaseDate", ""),
+                "purchaseTime": ae.get("PurchaseTime", ""),
+                "disassociated": str(ae.get("Disassociated", "false")).lower() == "true",
+                "marketingAirline": ae.get("MarketingAirline", ""),
+                "marketingFlight": ae.get("MarketingFlight", ""),
+                "origin": ae.get("Origin", ""),
+                "destination": ae.get("Destination", ""),
+                "emdNumber": emd.get("#text", "") if isinstance(emd, dict) else str(emd or ""),
+                "emdCouponNumber": emd.get("@couponNumber", "") if isinstance(emd, dict) else "",
+                "totalPrice": total_price.get("#text", "") if isinstance(total_price, dict) else str(total_price or ""),
+                "currency": (total_price.get("@currencyCode") or total_price.get("@currency", "")) if isinstance(total_price, dict) else "",
+            })
+
+        missing_bags = []
+        for mb in _ensure_list(
+            (p.get("MissingBagList") or {}).get("MissingBagDetails", [])
+        ):
+            if isinstance(mb, dict):
+                missing_bags.append({
+                    "airline": mb.get("Airline", ""),
+                    "bagTagNumber": mb.get("BagTagNumber", ""),
+                    "comments1": mb.get("Comments1", ""),
+                    "comments2": mb.get("Comments2", ""),
+                })
+
         passengers.append({
             "lastName": name.get("LastName", ""),
             "firstName": name.get("FirstName", ""),
@@ -338,6 +382,8 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "isUnnamedGroup": is_unnamed_group,
             "nameAssociationId": name_assoc_id,
             "baggageRoutes": baggage_routes,
+            "airExtras": air_extras,
+            "missingBags": missing_bags,
         })
 
     # Build group booking summary from passenger data
