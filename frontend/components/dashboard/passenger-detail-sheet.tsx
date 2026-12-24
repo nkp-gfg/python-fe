@@ -221,15 +221,27 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
   );
 }
 
+/** Sabre clock "07:45AM" → "07:45" so date+clock strings sort chronologically. */
+function clockSortKey(clock: string): string {
+  const m = clock.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+  if (!m) return clock;
+  let h = parseInt(m[1], 10);
+  const ampm = m[3]?.toUpperCase();
+  if (ampm === "PM" && h < 12) h += 12;
+  if (ampm === "AM" && h === 12) h = 0;
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+
 function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
   const routes = passenger.baggageRoutes;
-  type BaggageSortKey = "flight" | "route" | "departureDate" | "bookingClass" | "segmentStatus";
+  type BaggageSortKey = "flight" | "route" | "departure" | "arrival" | "bookingClass" | "segmentStatus";
   const { sortKey, sortDir, toggle } = useSortable<BaggageSortKey>("flight");
   const sorted = useMemo(
     () => sortBy(routes, sortKey, sortDir, (r, k) => {
       if (k === "flight") return `${r.airline}${r.flight}`;
       if (k === "route") return `${r.origin}${r.destination}`;
-      if (k === "departureDate") return r.departureDate;
+      if (k === "departure") return `${r.departureDate} ${clockSortKey(r.departureTime)}`;
+      if (k === "arrival") return `${r.arrivalDate} ${clockSortKey(r.arrivalTime)}`;
       if (k === "bookingClass") return r.bookingClass;
       return r.segmentStatus;
     }),
@@ -250,7 +262,8 @@ function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
             <TableRow className="bg-muted/30">
               <TableHead><SortHeader label="Flight" field="flight" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Route" field="route" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
-              <TableHead><SortHeader label="Date" field="departureDate" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
+              <TableHead><SortHeader label="Departs" field="departure" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
+              <TableHead><SortHeader label="Arrives" field="arrival" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Class" field="bookingClass" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Status" field="segmentStatus" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
             </TableRow>
@@ -260,7 +273,8 @@ function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
               <TableRow key={r.segmentId || i}>
                 <TableCell className="font-mono text-xs">{r.airline}{r.flight}</TableCell>
                 <TableCell className="text-xs">{r.origin}→{r.destination}</TableCell>
-                <TableCell className="text-xs">{r.departureDate}</TableCell>
+                <TableCell className="text-xs whitespace-nowrap">{r.departureDate} {r.departureTime}</TableCell>
+                <TableCell className="text-xs whitespace-nowrap">{r.arrivalDate} {r.arrivalTime}</TableCell>
                 <TableCell><Badge variant="outline" className="text-[10px]">{r.bookingClass}</Badge></TableCell>
                 <TableCell><Badge variant="secondary" className="text-[10px]">{r.segmentStatus}</Badge></TableCell>
               </TableRow>
