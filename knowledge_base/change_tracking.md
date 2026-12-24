@@ -53,8 +53,9 @@ DIFF_FUNCTIONS = {
 | `PAX_TYPE_CHANGE` | `passengerType` field differs | — |
 | `PRIORITY_CHANGE` | `priorityCode` field differs | event: STANDBY_CLEARED or ADDED_TO_QUEUE |
 | `UPGRADE_CONFIRMED` | `desiredBookingClass` cleared (goal achieved) | — |
-| `LOYALTY_STATUS_ADDED` | New loyalty edit code appears | tier code |
-| `DOCUMENT_ADDED` | New document edit code appears | doc code |
+| `LOYALTY_STATUS_ADDED` / `LOYALTY_STATUS_REMOVED` | Loyalty edit code appears / disappears | editCode, loyaltyTier |
+| `DOCUMENT_ADDED` / `DOCUMENT_REMOVED` | Document edit code appears / disappears | editCode |
+| `OPERATIONAL_CODE_ADDED` / `OPERATIONAL_CODE_REMOVED` | Special-service edit code (WCHR, WCHS, WCHC, APP, ...) appears / disappears | editCode |
 | `COUNT_CHANGE` | adultCount/childCount/infantCount/totalSouls change | — |
 
 ### Reservation Changes (`diff_reservations`)

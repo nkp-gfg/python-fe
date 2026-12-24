@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Accessibility,
   Loader2,
   UserPlus,
   LogIn,
@@ -124,6 +125,12 @@ const categoryConfig: Record<FlightEventCategory, {
     color: "text-teal-600", 
     bgColor: "bg-teal-100 dark:bg-teal-900/30",
     label: "Document",
+  },
+  special_service: { 
+    icon: Accessibility, 
+    color: "text-blue-600", 
+    bgColor: "bg-blue-100 dark:bg-blue-900/30",
+    label: "Special Service",
   },
   capacity: { 
     icon: BarChart3, 

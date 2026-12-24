@@ -94,10 +94,11 @@ Both detected in `runner.py` during the trip report processing phase.
 
 ## Document and Loyalty Tracking
 
-The differ tracks when new edit codes appear between snapshots:
+The differ tracks when tracked edit codes appear or disappear between snapshots (sets defined in `backend/feeder/differ.py`):
 
-- **Loyalty codes** (`FF`, `GLD`, `SLV`, `BLU`, `PLT`, `DIA`): triggers `LOYALTY_STATUS_ADDED`
-- **Document codes** (`DOCS`, `DOCA`, `DOCV`, `DCVI`): triggers `DOCUMENT_ADDED`
+- **Loyalty codes** (`FF`, `GLD`, `SLV`, `BLU`, `PLT`, `DIA`): `LOYALTY_STATUS_ADDED` / `LOYALTY_STATUS_REMOVED`
+- **Document codes** (`DOCS`, `DOCA`, `DOCV`, `DCVI`): `DOCUMENT_ADDED` / `DOCUMENT_REMOVED`
+- **Operational codes** (wheelchair `WCHR`/`WCHS`/`WCHC`/`WCMP`/`WCOB`/`WCBD`/`WCBW`/`WCLB`, assistance `BLND`/`DEAF`/`DPNA`/`MEDA`/`MAAS`/`STCR`/`UMNR`, and `APP`): `OPERATIONAL_CODE_ADDED` / `OPERATIONAL_CODE_REMOVED`
 
 ## Gender Resolution
 
