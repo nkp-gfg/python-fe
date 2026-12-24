@@ -13,6 +13,7 @@ import re
 import time
 import uuid
 from datetime import datetime, timezone
+from xml.etree import ElementTree
 
 import requests
 import structlog
@@ -47,6 +48,7 @@ class SabreClient:
 
     # Minimum delay in seconds between consecutive Sabre API calls
     API_CALL_DELAY = float(os.environ.get("SABRE_API_DELAY_SECONDS", "0.5"))
+    CLOSE_ATTEMPTS = 3
 
     def __init__(self):
         self._token = None
@@ -67,7 +69,12 @@ class SabreClient:
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        self.close_session()
+        try:
+            self.close_session()
+        except SabreError:
+            # Already logged as sabre_session_close_failed; the token is kept
+            # on the client. Don't replace the caller's result or exception.
+            pass
         return False
 
     @property
@@ -114,13 +121,13 @@ class SabreClient:
         before_sleep=_log_retry,
         reraise=True,
     )
-    def _post(self, action, body, timeout=30, endpoint=None):
+    def _post(self, action, body, timeout=30, endpoint=None, soap_action=None):
         """Send a SOAP POST and return (raw_response_text, http_status, duration_ms, request_body)."""
         self._rate_limit()
         target_endpoint = endpoint or self._endpoint
         headers = {
             "Content-Type": "text/xml; charset=utf-8",
-            "SOAPAction": action,
+            "SOAPAction": soap_action or action,
         }
         start = time.monotonic()
         resp = requests.post(target_endpoint, data=body,
@@ -181,18 +188,66 @@ class SabreClient:
                     conversation_id=self._conversation_id)
         return self._token
 
+    @staticmethod
+    def _check_close_response(xml_text):
+        """Raise SabreError unless the response is a SessionCloseRS reporting Success."""
+        try:
+            root = ElementTree.fromstring(xml_text)
+        except ElementTree.ParseError as e:
+            raise SabreError(f"SessionCloseRQ returned unparseable XML: {e}")
+
+        def local(tag):
+            return tag.rsplit("}", 1)[-1]
+
+        for node in root.iter():
+            if local(node.tag) == "Fault":
+                detail = next((c.text for c in node.iter()
+                               if local(c.tag) == "faultstring"), None)
+                raise SabreError(f"SessionCloseRQ returned a SOAP fault: {detail}")
+
+        close_rs = next((n for n in root.iter()
+                         if local(n.tag) == "SessionCloseRS"), None)
+        if close_rs is None:
+            raise SabreError("SessionCloseRQ response has no SessionCloseRS")
+        children = {local(c.tag) for c in close_rs}
+        if "Errors" in children:
+            raise SabreError("SessionCloseRS reported errors")
+        if "Success" not in children:
+            raise SabreError("SessionCloseRS did not report Success")
+
     def close_session(self):
-        """Close the Sabre session. Safe to call even if no session is active."""
+        """Close the Sabre session. Safe to call even if no session is active.
+
+        The token is only cleared once Sabre confirms the close. If every
+        attempt fails, the token is kept and SabreError is raised.
+        """
         if not self._token:
             return
-        try:
-            body = templates.SESSION_CLOSE.format(**self._common_vars())
-            self._post("SessionCloseRQ", body)
-            logger.info("sabre_session_closed")
-        except Exception as e:
-            logger.warning("sabre_session_close_error", error=str(e))
-        finally:
+        last_error = None
+        for attempt in range(1, self.CLOSE_ATTEMPTS + 1):
+            try:
+                body = templates.SESSION_CLOSE.format(
+                    **self._common_vars(),
+                    pseudo_city_code=self._pseudo_city_code,
+                )
+                xml_text, _, _, _ = self._post(
+                    "SessionCloseRQ", body,
+                    soap_action=templates.SESSION_CLOSE_SOAP_ACTION)
+                self._check_close_response(xml_text)
+            except (SabreError, requests.RequestException) as e:
+                last_error = e
+                logger.warning("sabre_session_close_attempt_failed",
+                               attempt=attempt, error=str(e),
+                               conversation_id=self._conversation_id)
+                continue
+            logger.info("sabre_session_closed",
+                        conversation_id=self._conversation_id)
             self._token = None
+            return
+        logger.error("sabre_session_close_failed",
+                     attempts=self.CLOSE_ATTEMPTS, error=str(last_error),
+                     conversation_id=self._conversation_id)
+        raise SabreError(f"SessionCloseRQ failed: {last_error}")
 
     # ── Flight Status ──────────────────────────────────────────────────────
 
