@@ -122,6 +122,47 @@ def _extract_free_text_remarks(itin):
     return remarks
 
 
+def _free_text_values(fti):
+    """Return the text values of one FreeTextInfo, from TextLine/Text or a bare Text."""
+    sources = []
+    text_line = fti.get("TextLine")
+    for line in _ensure_list(text_line):
+        if isinstance(line, dict):
+            sources.extend(_ensure_list(line.get("Text")))
+        elif line is not None:
+            sources.append(line)
+    sources.extend(_ensure_list(fti.get("Text")))
+
+    values = []
+    for value in sources:
+        if isinstance(value, dict):
+            value = value.get("#text", "")
+        if value is None:
+            continue
+        value = str(value).strip()
+        if value:
+            values.append(value)
+    return values
+
+
+def _extract_passenger_free_text(pax):
+    """Extract a passenger's FreeTextInfoList as [{editCode, text}] entries.
+
+    Multiple Text lines of one entry are joined with newlines.
+    """
+    entries = []
+    for fti in _ensure_list(
+        (pax.get("FreeTextInfoList") or {}).get("FreeTextInfo", [])
+    ):
+        if not isinstance(fti, dict):
+            continue
+        entries.append({
+            "editCode": str(fti.get("EditCode") or ""),
+            "text": "\n".join(_free_text_values(fti)),
+        })
+    return entries
+
+
 def convert_flight_status(raw_data, airline, flight_number, origin, departure_date=""):
     """Convert ACS_FlightDetailRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -338,6 +379,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "isUnnamedGroup": is_unnamed_group,
             "nameAssociationId": name_assoc_id,
             "baggageRoutes": baggage_routes,
+            "freeText": _extract_passenger_free_text(p),
         })
 
     # Build group booking summary from passenger data
@@ -988,18 +1030,12 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
             })
 
         # Free-text info (DOCS, DOCO, PCTC, INF, BT, TIM, APP, AE, UK)
-        free_text_entries = []
+        free_text_entries = _extract_passenger_free_text(pax)
         gender_from_docs = ""
         docs_parsed = {}
-        for ft in _ensure_list(
-            (pax.get("FreeTextInfoList") or {}).get("FreeTextInfo", [])
-        ):
-            edit_code = ft.get("EditCode", "")
-            text = ft.get("Text", "")
-            free_text_entries.append({
-                "editCode": edit_code,
-                "text": text,
-            })
+        for ft in free_text_entries:
+            edit_code = ft["editCode"]
+            text = ft["text"]
             # Parse DOCS string for gender
             if edit_code == "DOCS" and text and not gender_from_docs:
                 parsed = _parse_docs_string(text)
