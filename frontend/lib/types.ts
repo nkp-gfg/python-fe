@@ -1208,10 +1208,14 @@ export type PassengerHistoryBadges = Record<string, PassengerHistoryBadge>;
 
 // --- Insights Types ---
 
+export type TransferReportSource = "transferReports" | "unavailable";
+
 export interface InsightsConnecting {
   connecting: number;
   local: number;
   connectingPct: number;
+  source: TransferReportSource;
+  transferReportsComplete: boolean;
 }
 
 export interface InsightsBookingChannels {
@@ -1314,10 +1318,32 @@ export interface InsightsPriority {
   codes: Record<string, number>;
 }
 
+export interface TransferPassenger {
+  name: string;
+  pnr: string;
+  bookingClass: string;
+  numberInParty: number;
+  direction: "inbound" | "outbound";
+  reportName: string;
+  connectingAirline: string;
+  connectingFlight: string;
+  connectionDateTime: string;
+  connectingAirport: string;
+  onManifest: boolean;
+  isCheckedIn: boolean;
+  atRisk: boolean;
+}
+
 export interface InsightsConnectionRisk {
   atRiskCount: number;
   totalConnecting: number;
   riskPct: number;
+  source: TransferReportSource;
+  transferReportsComplete: boolean;
+  inboundAvailable: boolean;
+  outboundAvailable: boolean;
+  /** Named TRIN/TRON transfer passengers; null when neither report was obtained. */
+  transferPassengers: TransferPassenger[] | null;
 }
 
 export interface InsightsClassMismatch {

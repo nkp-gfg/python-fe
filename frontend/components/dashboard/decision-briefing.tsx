@@ -80,14 +80,36 @@ function generateDecisions(
   const total = dashboard.passengerSummary.totalPassengers;
 
   // 1. Connection Risk → Gate-side intervention
-  if (insights.connectionRisk.atRiskCount > 0) {
+  const connectionRisk = insights.connectionRisk;
+  if (connectionRisk.atRiskCount > 0) {
+    const flights = Array.from(new Set(
+      (connectionRisk.transferPassengers ?? [])
+        .filter((t) => t.atRisk)
+        .map((t) => `${t.connectingAirline}${t.connectingFlight}`)
+        .filter(Boolean),
+    )).join(", ");
     decisions.push({
       id: "connection-risk",
-      severity: insights.connectionRisk.atRiskCount >= 5 ? "critical" : "warning",
+      severity: connectionRisk.atRiskCount >= 5 ? "critical" : "warning",
       title: "At-Risk Connecting Passengers",
-      metric: `${insights.connectionRisk.atRiskCount} pax (${insights.connectionRisk.riskPct}%)`,
-      description: `${insights.connectionRisk.atRiskCount} connecting passengers may miss their onward flight. They haven't checked in or boarded yet.`,
+      metric: `${connectionRisk.atRiskCount} pax (${connectionRisk.riskPct}%)`,
+      description: `${connectionRisk.atRiskCount} connecting passengers may miss their onward flight${flights ? ` (${flights})` : ""}. They haven't checked in or boarded yet.`,
       action: "Coordinate gate-side escort or priority boarding for these passengers. Check minimum connection times.",
+      category: "operational",
+    });
+  }
+  if (connectionRisk.source !== "transferReports" || !connectionRisk.transferReportsComplete) {
+    const missing = [
+      !connectionRisk.inboundAvailable && "inbound (TRIN)",
+      !connectionRisk.outboundAvailable && "outbound (TRON)",
+    ].filter(Boolean).join(" and ");
+    decisions.push({
+      id: "transfer-lists-missing",
+      severity: "warning",
+      title: "Transfer Lists Unavailable",
+      metric: connectionRisk.source === "transferReports" ? "Partial" : "Missing",
+      description: `Missing Sabre transfer report: ${missing}. Connection figures may leave passengers off.`,
+      action: "Re-ingest the flight or check TRIN/TRON report activation before relying on connection counts.",
       category: "operational",
     });
   }

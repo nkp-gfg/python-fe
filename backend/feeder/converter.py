@@ -786,6 +786,97 @@ def convert_trip_report(raw_data, airline, flight_number, departure_date, origin
     return doc
 
 
+def _class_counts(class_list):
+    counts = {}
+    for cls in _ensure_list((class_list or {}).get("Class") if isinstance(class_list, dict) else None):
+        if isinstance(cls, dict):
+            name = cls.get("@Name", "")
+            if name:
+                counts[name] = _safe_int(cls.get("#text"))
+    return counts
+
+
+def _trip_report_errors(data):
+    errors = []
+    for err in _ensure_list((data.get("Errors") or {}).get("Error") if isinstance(data.get("Errors"), dict) else None):
+        if isinstance(err, dict):
+            errors.append(err.get("#text") or err.get("@ShortText") or err.get("@Code") or str(err))
+        elif err:
+            errors.append(str(err))
+    return errors
+
+
+def convert_transfer_report(raw_data, report_type):
+    """Convert a TRIN/TRON Trip_ReportsRS into connecting-flight entries.
+
+    Each entry is one ConnectingFlightEntry: the connecting flight, its
+    class counts, and the named transferees (name, record locator, class)
+    across every connecting airport listed under it.
+
+    Returns {"reportName", "available", "errors", "entries"}. ``available``
+    is False when Sabre answered with errors (e.g. report not activated), so
+    callers can tell "no transfers" apart from "no transfer data".
+    """
+    data = _strip_ns(raw_data) if isinstance(raw_data, dict) else {}
+    errors = _trip_report_errors(data)
+    direction = "inbound" if report_type in ("TRI", "TRIN") else "outbound"
+    time_key = "ArrivalDateTime" if direction == "inbound" else "DepartureDateTime"
+
+    entries = []
+    for report in _ensure_list(data.get("Report")):
+        if not isinstance(report, dict):
+            continue
+        details = (report.get("ReportResult") or {}).get("Details") or {}
+        if not isinstance(details, dict):
+            continue
+        for entry in _ensure_list(details.get("Entry")):
+            if not isinstance(entry, dict):
+                continue
+            for cfe in _ensure_list(entry.get("ConnectingFlightEntry")):
+                if not isinstance(cfe, dict):
+                    continue
+                passengers = []
+                airports = []
+                for airport in _ensure_list(cfe.get("ConnectingAirport")):
+                    if not isinstance(airport, dict):
+                        continue
+                    airport_code = airport.get("@Name", "")
+                    if airport_code:
+                        airports.append(airport_code)
+                    transferees = airport.get("Transferees") or {}
+                    if not isinstance(transferees, dict):
+                        continue
+                    for t in _ensure_list(transferees.get("Transferee")):
+                        if not isinstance(t, dict):
+                            continue
+                        passengers.append({
+                            "name": t.get("Name", "") or "",
+                            "pnr": t.get("Locator", "") or "",
+                            "bookingClass": t.get("ClassOfService", "") or "",
+                            "numberInParty": _safe_int(t.get("NumberInParty"), 1),
+                            "numberOfPassengers": _safe_int(t.get("NumberOfPassengers"), 1),
+                            "connectingAirport": airport_code,
+                        })
+                entries.append({
+                    "reportName": report_type,
+                    "direction": direction,
+                    "connectingAirline": cfe.get("AirlineCode", "") or "",
+                    "connectingFlight": cfe.get("FlightNumber", "") or "",
+                    "connectionDateTime": cfe.get(time_key, "") or "",
+                    "totalPassengers": _safe_int(cfe.get("TotalPassengers")),
+                    "classCounts": _class_counts(cfe.get("ClassList")),
+                    "connectingAirports": airports,
+                    "passengers": passengers,
+                })
+
+    return {
+        "reportName": report_type,
+        "available": not errors,
+        "errors": errors,
+        "entries": entries,
+    }
+
+
 # ── Passenger Data (per-passenger detail) ──────────────────────────────
 
 def _parse_docs_string(docs_text):
@@ -1066,12 +1157,28 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
     return doc
 
 
-def merge_trip_reports(mlx_doc, mlc_doc, airline, flight_number, departure_date, origin):
-    """Merge MLX and MLC reports into a single trip_reports document for storage.
+def _transfer_fields(report, prefix):
+    """inboundTransfers/outboundTransfers are None when the report was not
+    obtained, so the dashboard never presents a missing list as empty."""
+    available = bool(report and report.get("available"))
+    entries = report.get("entries", []) if available else None
+    return {
+        f"{prefix}Transfers": entries,
+        f"{prefix}TransferCount": (
+            sum(len(e.get("passengers", [])) for e in entries) if entries is not None else None
+        ),
+        f"{prefix}TransferErrors": (report or {}).get("errors", []) if report else ["not requested"],
+    }
+
+
+def merge_trip_reports(mlx_doc, mlc_doc, airline, flight_number, departure_date, origin,
+                       trin_report=None, tron_report=None):
+    """Merge trip reports into a single trip_reports document for storage.
 
     This combined document is what the dashboard queries:
     - cancelledPassengers (from MLX)
     - everBookedPassengers (from MLC)
+    - inboundTransfers (from TRIN) / outboundTransfers (from TRON)
     """
     doc = {
         "airline": airline,
@@ -1084,6 +1191,8 @@ def merge_trip_reports(mlx_doc, mlc_doc, airline, flight_number, departure_date,
         "everBookedPassengers": mlc_doc.get("passengers", []) if mlc_doc else [],
         "everBookedCount": mlc_doc.get("totalPassengers", 0) if mlc_doc else 0,
     }
+    doc.update(_transfer_fields(trin_report, "inbound"))
+    doc.update(_transfer_fields(tron_report, "outbound"))
     return doc
 
 

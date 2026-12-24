@@ -26,7 +26,7 @@ Input JSON format:
 
 import re as _re
 from backend.feeder import storage
-from backend.feeder.converter import _strip_ns, convert_flight_status, convert_passenger_list, convert_reservations, convert_trip_report, merge_trip_reports, convert_schedule
+from backend.feeder.converter import _strip_ns, convert_flight_status, convert_passenger_list, convert_reservations, convert_trip_report, convert_transfer_report, merge_trip_reports, convert_schedule
 from backend.feeder.differ import detect_changes
 from backend.sabre.client import SabreClient, SabreError
 from backend.sabre import templates
@@ -232,7 +232,7 @@ def _lookup_flight_sequence_number(flight_number, origin, departure_date):
 
 def _process_api_call(api_type, snapshot_type, flight_info,
                       raw_data, raw_xml, meta, converter_fn, converter_args,
-                      flight_sequence_number=None):
+                      flight_sequence_number=None, converted_docs=None):
     """
     Execute the 3-layer storage pipeline for one API call:
     1. Store raw request/response
@@ -260,6 +260,8 @@ def _process_api_call(api_type, snapshot_type, flight_info,
 
     # Layer 2: Convert and store snapshot
     converted = converter_fn(*converter_args)
+    if converted_docs is not None:
+        converted_docs[snapshot_type] = converted
     snapshot_id, checksum, is_dup = storage.store_snapshot(
         request_id=request_id,
         airline=airline,
@@ -331,6 +333,63 @@ def _process_api_call(api_type, snapshot_type, flight_info,
     }
 
 
+def _flight_destination(converted_docs, origin):
+    """Off point of the flight from this run's passenger list or flight status."""
+    pl = converted_docs.get("passenger_list") or {}
+    if pl.get("destination"):
+        return pl["destination"]
+    for cabin in pl.get("cabinSummary", []) or []:
+        if cabin.get("destination"):
+            return cabin["destination"]
+    fs = converted_docs.get("flight_status") or {}
+    cities = [leg.get("city") for leg in fs.get("legs", []) or [] if leg.get("city")]
+    if cities and cities[-1] != origin:
+        return cities[-1]
+    return ""
+
+
+def _fetch_transfer_report(client, flight_info, report_type, airport):
+    """Request one named transfer report (TRIN/TRON) and convert it.
+
+    Failures are returned as an unavailable report instead of raised, so the
+    cancelled/ever-booked lists are still stored and the dashboard can show
+    that the transfer list is missing rather than empty.
+    """
+    airline = flight_info["airline"]
+    fn = flight_info["flightNumber"]
+    dep_date = flight_info["departureDate"]
+    if not airport:
+        logger.warning("transfer_report_skipped", flight=f"{airline}{fn}",
+                       report=report_type, reason="connection airport unknown")
+        return {"reportName": report_type, "available": False,
+                "errors": ["connection airport unknown"], "entries": []}
+    try:
+        raw, xml, meta = client.get_trip_report(
+            airline, fn, dep_date, airport, report_type)
+        storage.store_raw_request(
+            api_type=f"TripReport_{report_type}",
+            flight_info=flight_info,
+            request_xml=meta["requestXml"],
+            response_xml=xml,
+            response_json=raw,
+            http_status=meta["httpStatus"],
+            duration_ms=meta["durationMs"],
+            session_token=meta.get("sessionToken"),
+            conversation_id=meta.get("conversationId"),
+        )
+        report = convert_transfer_report(raw, report_type)
+    except SabreError as e:
+        logger.warning("transfer_report_failed", flight=f"{airline}{fn}",
+                       report=report_type, error=str(e))
+        return {"reportName": report_type, "available": False,
+                "errors": [str(e)], "entries": []}
+    report["airport"] = airport
+    if not report["available"]:
+        logger.warning("transfer_report_unavailable", flight=f"{airline}{fn}",
+                       report=report_type, errors=report["errors"])
+    return report
+
+
 def run_feeder(flights, progress_callback=None):
     """
     Fetch data from Sabre for a list of flights and store with full preservation.
@@ -368,6 +427,7 @@ def run_feeder(flights, progress_callback=None):
                 "success": True,
                 "apis": {},
             }
+            converted_docs = {}
 
             service_type = flight.get("serviceTypeCode")
 
@@ -405,6 +465,7 @@ def run_feeder(flights, progress_callback=None):
                     convert_flight_status, (raw, airline,
                                             fn, origin, dep_date),
                     flight_sequence_number=flight_seq,
+                    converted_docs=converted_docs,
                 )
                 flight_result["apis"]["flightStatus"] = {
                     "status": "success",
@@ -494,6 +555,7 @@ def run_feeder(flights, progress_callback=None):
                         convert_passenger_list, (merged_raw, airline,
                                                  fn, dep_date, origin),
                         flight_sequence_number=flight_seq,
+                        converted_docs=converted_docs,
                     )
                     flight_result["apis"]["passengerList"] = {
                         "status": "success",
@@ -542,7 +604,8 @@ def run_feeder(flights, progress_callback=None):
                     "error": str(e),
                 }
 
-            # 4. Trip Reports (MLX + MLC for offloaded / no-show detection)
+            # 4. Trip Reports (MLX + MLC for offloaded / no-show detection,
+            #    TRIN + TRON for named inbound / outbound transfer lists)
             try:
                 # MLX = cancelled passengers
                 mlx_raw, mlx_xml, mlx_meta = client.get_trip_report(
@@ -582,22 +645,36 @@ def run_feeder(flights, progress_callback=None):
                     conversation_id=mlc_meta.get("conversationId"),
                 )
 
-                # Merge both reports into one document for storage
+                # TRIN = named inbound transfers at the board point,
+                # TRON = named outbound transfers at the off point.
+                trin_report = _fetch_transfer_report(
+                    client, flight_info, "TRIN", origin)
+                tron_report = _fetch_transfer_report(
+                    client, flight_info, "TRON",
+                    _flight_destination(converted_docs, origin))
+
                 merged = merge_trip_reports(
-                    mlx_doc, mlc_doc, airline, fn, dep_date, origin)
+                    mlx_doc, mlc_doc, airline, fn, dep_date, origin,
+                    trin_report=trin_report, tron_report=tron_report)
                 storage.store_trip_reports(merged)
 
                 flight_result["apis"]["tripReports"] = {
                     "status": "success",
                     "cancelledCount": merged.get("cancelledCount", 0),
                     "everBookedCount": merged.get("everBookedCount", 0),
+                    "inboundTransferCount": merged.get("inboundTransferCount"),
+                    "outboundTransferCount": merged.get("outboundTransferCount"),
+                    "inboundTransferErrors": merged.get("inboundTransferErrors", []),
+                    "outboundTransferErrors": merged.get("outboundTransferErrors", []),
                     "mlxDurationMs": mlx_meta["durationMs"],
                     "mlcDurationMs": mlc_meta["durationMs"],
                 }
                 logger.info("trip_reports_complete",
                             flight=f"{airline}{fn}",
                             cancelled_count=merged.get("cancelledCount", 0),
-                            ever_booked_count=merged.get("everBookedCount", 0))
+                            ever_booked_count=merged.get("everBookedCount", 0),
+                            inbound_transfer_count=merged.get("inboundTransferCount"),
+                            outbound_transfer_count=merged.get("outboundTransferCount"))
             except SabreError as e:
                 logger.warning("trip_reports_failed",
                                flight=f"{airline}{fn}", error=str(e))

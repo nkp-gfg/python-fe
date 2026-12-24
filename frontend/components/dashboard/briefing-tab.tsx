@@ -13,7 +13,12 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { FlightDashboard, FlightInsights } from "@/lib/types";
+import type {
+  FlightDashboard,
+  FlightInsights,
+  InsightsConnectionRisk,
+  TransferPassenger,
+} from "@/lib/types";
 
 // ─── Types ────────────────────────────────────────────────────────
 
@@ -64,6 +69,24 @@ function computeReadinessScore(insights: FlightInsights): ReadinessScore {
 
 // ─── Decision Engine ──────────────────────────────────────────────
 
+function connectingFlightList(transfers: TransferPassenger[] | null): string {
+  const flights = new Set(
+    (transfers ?? [])
+      .filter((t) => t.atRisk)
+      .map((t) => `${t.connectingAirline}${t.connectingFlight}`)
+      .filter(Boolean),
+  );
+  return Array.from(flights).join(", ");
+}
+
+function missingTransferReports(risk: InsightsConnectionRisk): string {
+  const missing = [
+    !risk.inboundAvailable && "inbound (TRIN)",
+    !risk.outboundAvailable && "outbound (TRON)",
+  ].filter(Boolean);
+  return missing.join(" and ");
+}
+
 function generateDecisions(
   dashboard: FlightDashboard,
   insights: FlightInsights,
@@ -73,14 +96,27 @@ function generateDecisions(
   const phase = dashboard.flightPhase?.phase ?? "SCHEDULED";
 
   // 1. At-Risk Connecting
-  if (insights.connectionRisk.atRiskCount > 0) {
+  const connectionRisk = insights.connectionRisk;
+  if (connectionRisk.atRiskCount > 0) {
+    const flights = connectingFlightList(connectionRisk.transferPassengers);
     decisions.push({
       id: "connection-risk",
-      severity: insights.connectionRisk.atRiskCount >= 5 ? "critical" : "warning",
+      severity: connectionRisk.atRiskCount >= 5 ? "critical" : "warning",
       title: "At-Risk Connecting Passengers",
-      metric: `${insights.connectionRisk.atRiskCount} pax (${insights.connectionRisk.riskPct}%)`,
-      description: `${insights.connectionRisk.atRiskCount} connecting passengers may miss onward flights.`,
+      metric: `${connectionRisk.atRiskCount} pax (${connectionRisk.riskPct}%)`,
+      description: `${connectionRisk.atRiskCount} connecting passengers may miss onward flights${flights ? ` (${flights})` : ""}.`,
       action: "Coordinate gate-side escort or priority boarding. Verify minimum connection times.",
+      category: "operational",
+    });
+  }
+  if (connectionRisk.source !== "transferReports" || !connectionRisk.transferReportsComplete) {
+    decisions.push({
+      id: "transfer-lists-missing",
+      severity: "warning",
+      title: "Transfer Lists Unavailable",
+      metric: connectionRisk.source === "transferReports" ? "Partial" : "Missing",
+      description: `Missing Sabre transfer report: ${missingTransferReports(connectionRisk)}. Connection figures may leave passengers off.`,
+      action: "Re-ingest the flight or check TRIN/TRON report activation before relying on connection counts.",
       category: "operational",
     });
   }
