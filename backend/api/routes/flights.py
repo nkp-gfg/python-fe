@@ -1,5 +1,6 @@
 """Flight status API endpoints."""
 
+import threading
 import time
 import structlog
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -15,6 +16,9 @@ router = APIRouter(prefix="/flights", tags=["flights"])
 
 # Simple TTL cache for dashboard data (30 second expiration)
 _dashboard_cache = {}
+# Request handlers run in a thread pool; every read, delete, and insert on the
+# shared dict must hold this lock.
+_dashboard_cache_lock = threading.Lock()
 _cache_ttl = 30  # seconds
 
 
@@ -23,21 +27,23 @@ def _get_cache_key(flight_number, origin, date, snapshot_sequence):
 
 
 def _get_cached(key):
-    if key in _dashboard_cache:
-        data, ts = _dashboard_cache[key]
-        if time.time() - ts < _cache_ttl:
-            return data
-        del _dashboard_cache[key]
+    with _dashboard_cache_lock:
+        if key in _dashboard_cache:
+            data, ts = _dashboard_cache[key]
+            if time.time() - ts < _cache_ttl:
+                return data
+            del _dashboard_cache[key]
     return None
 
 
 def _set_cache(key, data):
-    # Limit cache size
-    if len(_dashboard_cache) > 100:
-        oldest_key = min(_dashboard_cache,
-                         key=lambda k: _dashboard_cache[k][1])
-        del _dashboard_cache[oldest_key]
-    _dashboard_cache[key] = (data, time.time())
+    with _dashboard_cache_lock:
+        # Limit cache size
+        if len(_dashboard_cache) > 100:
+            oldest_key = min(_dashboard_cache,
+                             key=lambda k: _dashboard_cache[k][1])
+            del _dashboard_cache[oldest_key]
+        _dashboard_cache[key] = (data, time.time())
 
 
 def _strip_id(doc):
