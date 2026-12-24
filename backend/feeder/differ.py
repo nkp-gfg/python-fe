@@ -400,6 +400,22 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
 
 # ── Reservations Diff ─────────────────────────────────────────────────────
 
+def _payment_category(form_of_payment):
+    """Reduce a Sabre form-of-payment value to a coarse category."""
+    if not isinstance(form_of_payment, str):
+        return "OTHER" if form_of_payment else "NONE"
+    text = form_of_payment.strip().upper()
+    if not text:
+        return "NONE"
+    if text.startswith(("*", "CC")):
+        return "CARD"
+    if text.startswith("CASH"):
+        return "CASH"
+    if text.startswith(("CHECK", "CHEQUE", "CK")):
+        return "CHECK"
+    return "OTHER"
+
+
 def diff_reservations(before_snap, after_snap, flight_info):
     """
     Compare two reservations snapshots.
@@ -445,6 +461,16 @@ def diff_reservations(before_snap, after_snap, flight_info):
                 field=f"reservation.{pnr}.numberInParty",
                 old_value=b.get("numberInParty"),
                 new_value=a.get("numberInParty"),
+            ))
+
+        # The raw FOP text can hold card data, so the event carries only a category.
+        if b.get("formOfPayment") != a.get("formOfPayment"):
+            changes.append(_make_change(
+                flight_info, "FORM_OF_PAYMENT_CHANGE", before_id, after_id,
+                field=f"reservation.{pnr}.formOfPayment",
+                old_value=_payment_category(b.get("formOfPayment")),
+                new_value=_payment_category(a.get("formOfPayment")),
+                metadata={"pnr": pnr},
             ))
 
     logger.info("Reservations diff: %d changes detected", len(changes))
