@@ -474,7 +474,7 @@ export interface PassengerRecord {
   // Enriched from converter (passenger_list)
   checkInDate?: string;
   checkInTime?: string;
-  baggageRoutes?: { airline: string; flight: string; origin: string; destination: string; segmentStatus: string }[];
+  baggageRoutes?: { passengerId: string; airline: string; flight: string; origin: string; destination: string; segmentStatus: string }[];
   vcrInUse?: boolean;
   vcrAirlineNumber?: string;
   vcrCouponNumber?: string;
@@ -596,6 +596,7 @@ export interface StandbyListResponse {
 
 export interface BaggageRoute {
   segmentId: string;
+  passengerId: string;
   airline: string;
   flight: string;
   operatingAirline: string;
