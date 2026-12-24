@@ -902,8 +902,12 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
             for bt in _ensure_list(
                 (seg.get("BagTagInfoList") or {}).get("BagTagInfo", [])
             ):
+                bt_airline = bt.get("Airline") or ""
+                if isinstance(bt_airline, dict):
+                    bt_airline = bt_airline.get("#text") or ""
                 bag_tags.append({
                     "bagTagNumber": bt.get("BagTagNumber", ""),
+                    "airline": str(bt_airline),
                     "weight": bt.get("Weight", ""),
                     "unit": bt.get("Unit", ""),
                     "origin": bt.get("Origin", ""),

@@ -615,6 +615,7 @@ export interface BaggageRoute {
 
 export interface BagTagInfo {
   bagTagNumber: string;
+  airline: string;
   weight: string;
   unit: string;
   origin: string;
