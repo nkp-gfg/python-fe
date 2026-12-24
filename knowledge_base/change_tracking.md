@@ -35,6 +35,7 @@ DIFF_FUNCTIONS = {
 | `GATE_CHANGE` | `gate` field differs | oldValue/newValue = gate string |
 | `TERMINAL_CHANGE` | `terminal` field differs | oldValue/newValue |
 | `BOARDING_TIME_CHANGE` | `boardingTime` field differs | oldValue/newValue |
+| `DELAY` | `schedule.estimatedDeparture` or `schedule.estimatedArrival` differs | field = `schedule.{key}`; oldValue/newValue = combined date-time |
 | `JUMPSEAT_CHANGE` | Cockpit or cabin jump seat counts change | metadata: jumpSeatType, field |
 | `COUNT_CHANGE` | Per-class booked/onBoard/boardingPasses change | field = `{class}.{metric}` |
 
