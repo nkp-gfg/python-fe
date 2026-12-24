@@ -599,8 +599,9 @@ def run_feeder(flights, progress_callback=None):
                             cancelled_count=merged.get("cancelledCount", 0),
                             ever_booked_count=merged.get("everBookedCount", 0))
             except SabreError as e:
-                logger.warning("trip_reports_failed",
-                               flight=f"{airline}{fn}", error=str(e))
+                logger.error("trip_reports_failed",
+                             flight=f"{airline}{fn}", error=str(e))
+                flight_result["success"] = False
                 flight_result["apis"]["tripReports"] = {
                     "status": "error",
                     "error": str(e),
@@ -627,11 +628,17 @@ def run_feeder(flights, progress_callback=None):
                 )
 
                 # Store in dedicated collection
-                if schedule_doc.get("success"):
+                schedule_ok = bool(schedule_doc.get("success"))
+                if schedule_ok:
                     storage.store_flight_schedule(schedule_doc)
+                else:
+                    logger.error("schedule_incomplete",
+                                 flight=f"{airline}{fn}",
+                                 error=schedule_doc.get("error"))
+                    flight_result["success"] = False
 
                 flight_result["apis"]["schedule"] = {
-                    "status": "success" if schedule_doc.get("success") else "error",
+                    "status": "success" if schedule_ok else "error",
                     "durationMs": meta["durationMs"],
                     "origin": schedule_doc.get("origin", ""),
                     "destination": schedule_doc.get("destination", ""),
@@ -646,8 +653,9 @@ def run_feeder(flights, progress_callback=None):
                             destination=schedule_doc.get("destination", ""),
                             departure=schedule_doc.get("scheduledDeparture", ""))
             except SabreError as e:
-                logger.warning("schedule_failed",
-                               flight=f"{airline}{fn}", error=str(e))
+                logger.error("schedule_failed",
+                             flight=f"{airline}{fn}", error=str(e))
+                flight_result["success"] = False
                 flight_result["apis"]["schedule"] = {
                     "status": "error",
                     "error": str(e),
