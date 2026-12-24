@@ -1392,25 +1392,39 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                       <div className="text-sm font-medium">{tabLabels[activeTab]}</div>
                       <div className="flex items-center gap-2 flex-wrap">
                         {/* Special Requests — inline in tab header */}
-                        {dashboard.specialRequestsSummary && (dashboard.specialRequestsSummary.totalSpecialMeals > 0 || dashboard.specialRequestsSummary.totalWheelchairs > 0 || dashboard.specialRequestsSummary.frequentFlyers > 0) && (
+                        {(() => {
+                          const srs = dashboard.specialRequestsSummary;
+                          if (!srs) return null;
+                          const wheelchairEntries = Object.entries(srs.wheelchairs ?? {}).filter(([, count]) => count > 0).sort((a, b) => b[1] - a[1]);
+                          // Wheelchair assistance must never be hidden from the gate strip, so trust whichever of the total or the per-code map is larger.
+                          const wheelchairTotal = Math.max(srs.totalWheelchairs ?? 0, wheelchairEntries.reduce((sum, [, count]) => sum + count, 0));
+                          if (!(srs.totalSpecialMeals > 0 || wheelchairTotal > 0 || srs.frequentFlyers > 0)) return null;
+                          return (
                           <>
-                            {dashboard.specialRequestsSummary.totalSpecialMeals > 0 && (
-                              <span className="text-xs font-semibold text-orange-500">{dashboard.specialRequestsSummary.totalSpecialMeals} <span className="text-[10px] font-normal text-muted-foreground">Meals</span></span>
+                            {srs.totalSpecialMeals > 0 && (
+                              <span className="text-xs font-semibold text-orange-500">{srs.totalSpecialMeals} <span className="text-[10px] font-normal text-muted-foreground">Meals</span></span>
                             )}
-                            {dashboard.specialRequestsSummary.frequentFlyers > 0 && (
-                              <span className="text-xs font-semibold text-yellow-500">{dashboard.specialRequestsSummary.frequentFlyers} <span className="text-[10px] font-normal text-muted-foreground">FF</span></span>
+                            {wheelchairTotal > 0 && (
+                              <span className="text-xs font-semibold text-sky-500">{wheelchairTotal} <span className="text-[10px] font-normal text-muted-foreground">{wheelchairTotal === 1 ? "Wheelchair" : "Wheelchairs"}</span></span>
                             )}
-                            {dashboard.specialRequestsSummary.emergencyContacts > 0 && (
-                              <span className="text-xs font-semibold text-rose-500">{dashboard.specialRequestsSummary.emergencyContacts} <span className="text-[10px] font-normal text-muted-foreground">ECnt</span></span>
+                            {srs.frequentFlyers > 0 && (
+                              <span className="text-xs font-semibold text-yellow-500">{srs.frequentFlyers} <span className="text-[10px] font-normal text-muted-foreground">FF</span></span>
                             )}
-                            {Object.entries(dashboard.specialRequestsSummary?.specialMeals ?? {}).sort((a, b) => b[1] - a[1]).map(([code, count]) => (
+                            {srs.emergencyContacts > 0 && (
+                              <span className="text-xs font-semibold text-rose-500">{srs.emergencyContacts} <span className="text-[10px] font-normal text-muted-foreground">ECnt</span></span>
+                            )}
+                            {Object.entries(srs.specialMeals ?? {}).sort((a, b) => b[1] - a[1]).map(([code, count]) => (
                               <Badge key={code} variant="outline" className="text-[9px] px-1 py-0 border-orange-300 text-orange-600">{code}: {count}</Badge>
                             ))}
-                            {Object.entries(dashboard.specialRequestsSummary?.ffTiers ?? {}).sort((a, b) => b[1] - a[1]).map(([tier, count]) => (
+                            {wheelchairEntries.map(([code, count]) => (
+                              <Badge key={`wch-${code}`} variant="outline" className="text-[9px] px-1 py-0 border-sky-300 text-sky-600">{code}: {count}</Badge>
+                            ))}
+                            {Object.entries(srs.ffTiers ?? {}).sort((a, b) => b[1] - a[1]).map(([tier, count]) => (
                               <Badge key={tier} variant="outline" className="text-[9px] px-1 py-0 border-yellow-300 text-yellow-600">{tier}: {count}</Badge>
                             ))}
                           </>
-                        )}
+                          );
+                        })()}
                         {snapshotSequence && (
                           <Badge variant="outline" className="text-[10px]">
                             Snapshot #{snapshotSequence}
