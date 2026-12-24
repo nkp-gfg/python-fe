@@ -50,6 +50,7 @@ DIFF_FUNCTIONS = {
 | `CLASS_CHANGE` | `bookingClass` field differs | previousClass, newClass |
 | `SEAT_CHANGE` | `seat` field differs | — |
 | `BAG_COUNT_CHANGE` | `bagCount` field differs | — |
+| `DESTINATION_CHANGE` | `destination` (arrival city) field differs | — |
 | `PAX_TYPE_CHANGE` | `passengerType` field differs | — |
 | `PRIORITY_CHANGE` | `priorityCode` field differs | event: STANDBY_CLEARED or ADDED_TO_QUEUE |
 | `UPGRADE_CONFIRMED` | `desiredBookingClass` cleared (goal achieved) | — |

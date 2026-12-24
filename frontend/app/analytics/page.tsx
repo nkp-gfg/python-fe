@@ -68,6 +68,7 @@ const WHEELCHAIR_NAMES: Record<string, string> = {
 const CHANGE_LABELS: Record<string, string> = {
   DOCUMENT_ADDED: "Doc Added", BOARDED: "Boarded", CHECKED_IN: "Checked In",
   SEAT_CHANGE: "Seat Change", BAG_COUNT_CHANGE: "Bag Change",
+  DESTINATION_CHANGE: "Destination Change",
   PASSENGER_ADDED: "Pax Added", RESERVATION_REMOVED: "Res Removed",
   RESERVATION_ADDED: "Res Added", PASSENGER_REMOVED: "Pax Removed",
   COUNT_CHANGE: "Count Change", LOYALTY_STATUS_ADDED: "Loyalty Added",

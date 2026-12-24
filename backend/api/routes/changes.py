@@ -448,6 +448,7 @@ def _categorize_event(change_type: str) -> str:
         "UPGRADE_CONFIRMED": "upgrade",
         "SEAT_CHANGE": "seat",
         "BAG_COUNT_CHANGE": "baggage",
+        "DESTINATION_CHANGE": "booking",
         "PAX_TYPE_CHANGE": "booking",
         "PRIORITY_CHANGE": "standby",
         "LOYALTY_STATUS_ADDED": "loyalty",
@@ -496,6 +497,9 @@ def _describe_event(change: dict) -> str:
 
     if change_type == "BAG_COUNT_CHANGE":
         return f"Bag count changed: {old_val} → {new_val}"
+
+    if change_type == "DESTINATION_CHANGE":
+        return f"Destination changed: {old_val or 'unknown'} → {new_val or 'unknown'}"
 
     if change_type == "STATUS_CHANGE":
         return f"Flight status: {old_val} → {new_val}"
@@ -740,7 +744,7 @@ def get_activity_feed(
             "flight": ["STATUS_CHANGE", "GATE_CHANGE", "TERMINAL_CHANGE"],
             "standby": ["PRIORITY_CHANGE"],
             "seat": ["SEAT_CHANGE"],
-            "booking": ["PASSENGER_ADDED", "PASSENGER_REMOVED"],
+            "booking": ["PASSENGER_ADDED", "PASSENGER_REMOVED", "DESTINATION_CHANGE"],
         }
         selected_types = []
         for cat in category_list:
