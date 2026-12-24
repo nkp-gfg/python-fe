@@ -24,6 +24,7 @@ Input JSON format:
     }
 """
 
+import copy as _copy
 import re as _re
 from backend.feeder import storage
 from backend.feeder.converter import _strip_ns, convert_flight_status, convert_passenger_list, convert_reservations, convert_trip_report, merge_trip_reports, convert_schedule
@@ -186,6 +187,55 @@ def _set_passenger_info_list(raw, pax_list):
                 if _strip_ns_key(k2) == "PassengerInfo":
                     v[k2] = pax_list
                     return
+
+
+def _find_ns_key(d, name):
+    """Return the key of `d` whose namespace-stripped name is `name`, or None."""
+    for k in d:
+        if _strip_ns_key(k) == name:
+            return k
+    return None
+
+
+def _merge_free_text_info(base_pax, extra_pax):
+    """Append FreeTextInfo entries from a duplicate traveler onto the kept one.
+
+    The air-extra display carries seat receipt text that earlier displays of
+    the same traveler omit, so the duplicate's free text must not be dropped.
+    """
+    if not isinstance(base_pax, dict) or not isinstance(extra_pax, dict):
+        return
+    extra_list_key = _find_ns_key(extra_pax, "FreeTextInfoList")
+    extra_list = extra_pax.get(extra_list_key) if extra_list_key else None
+    if not isinstance(extra_list, dict):
+        return
+    extra_item_key = _find_ns_key(extra_list, "FreeTextInfo")
+    extra_items = extra_list.get(extra_item_key) if extra_item_key else None
+    if isinstance(extra_items, dict):
+        extra_items = [extra_items]
+    if not extra_items:
+        return
+
+    base_list_key = _find_ns_key(base_pax, "FreeTextInfoList")
+    base_list = base_pax.get(base_list_key) if base_list_key else None
+    if not isinstance(base_list, dict):
+        base_pax[base_list_key or extra_list_key] = {
+            extra_item_key: _copy.deepcopy(extra_items)}
+        return
+    base_item_key = _find_ns_key(base_list, "FreeTextInfo") or extra_item_key
+    base_items = base_list.get(base_item_key)
+    if isinstance(base_items, dict):
+        base_items = [base_items]
+    elif not isinstance(base_items, list):
+        base_items = []
+
+    seen = [_strip_ns(item) for item in base_items]
+    for item in extra_items:
+        normalized = _strip_ns(item)
+        if normalized not in seen:
+            base_items.append(_copy.deepcopy(item))
+            seen.append(normalized)
+    base_list[base_item_key] = base_items
 
 
 def _pax_dedup_key(p):
@@ -469,13 +519,16 @@ def run_feeder(flights, progress_callback=None):
                             base_pax_list = _extract_passenger_info_list(
                                 merged_raw)
                             # De-duplicate by PNR + LastName + PassengerID
-                            existing_keys = set()
+                            existing = {}
                             for p in base_pax_list:
-                                existing_keys.add(_pax_dedup_key(p))
+                                existing.setdefault(_pax_dedup_key(p), p)
                             for p in subsequent_pax:
-                                if _pax_dedup_key(p) not in existing_keys:
+                                key = _pax_dedup_key(p)
+                                if key in existing:
+                                    _merge_free_text_info(existing[key], p)
+                                else:
                                     base_pax_list.append(p)
-                                    existing_keys.add(_pax_dedup_key(p))
+                                    existing[key] = p
                             # Update the merged raw with combined list
                             _set_passenger_info_list(merged_raw, base_pax_list)
 

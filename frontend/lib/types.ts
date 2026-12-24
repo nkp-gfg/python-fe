@@ -475,6 +475,7 @@ export interface PassengerRecord {
   checkInDate?: string;
   checkInTime?: string;
   baggageRoutes?: { airline: string; flight: string; origin: string; destination: string; segmentStatus: string }[];
+  freeText?: FreeTextEntry[];
   vcrInUse?: boolean;
   vcrAirlineNumber?: string;
   vcrCouponNumber?: string;
