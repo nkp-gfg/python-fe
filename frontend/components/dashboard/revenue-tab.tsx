@@ -71,7 +71,17 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
     const standbyTotal = insights.standbyUpgrade.standbyTotal;
     const clearable = Math.min(noShows, standbyTotal);
 
-    const businessLoad = pct(jCount, totalMix);
+    // Seat load comes from Sabre's cabin counts; the booking-class mix above is
+    // a share of the manifest and says nothing about how full the cabin is.
+    let businessSeated = 0;
+    let businessAuthorized = 0;
+    for (const cabin of dashboard.passengerSummary.cabinSummary ?? []) {
+      if (cabin.cabin !== "J") continue;
+      businessSeated += cabin.count || 0;
+      businessAuthorized += cabin.authorized || 0;
+    }
+    const businessLoad = pct(businessSeated, businessAuthorized);
+    const businessSeatsOpen = businessAuthorized > businessSeated;
 
     const channels = sortedEntries(insights.bookingChannels.channels).slice(0, 8);
     const channelTotal = channels.reduce((s, [, v]) => s + v, 0);
@@ -102,6 +112,7 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
       standbyTotal,
       clearable,
       businessLoad,
+      businessSeatsOpen,
       channels,
       channelTotal,
       jClasses,
@@ -134,6 +145,7 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
     standbyTotal,
     clearable,
     businessLoad,
+    businessSeatsOpen,
     channels,
     channelTotal,
     jClasses,
@@ -242,7 +254,7 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
             <p className="text-xs text-muted-foreground">
               {insights.classMismatch.downgrades > 0
                 ? `${insights.classMismatch.downgrades} passenger${insights.classMismatch.downgrades !== 1 ? "s" : ""} downgraded — offer complimentary upgrades for goodwill`
-                : businessLoad < 70 && insights.standbyUpgrade.upgradeTotal > 0
+                : businessLoad < 70 && businessSeatsOpen && insights.standbyUpgrade.upgradeTotal > 0
                   ? `Business cabin at ${businessLoad}% — ${insights.standbyUpgrade.upgradeTotal} upgrade candidate${insights.standbyUpgrade.upgradeTotal !== 1 ? "s" : ""} available`
                   : "No class mismatches detected"}
             </p>
