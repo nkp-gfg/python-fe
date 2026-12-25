@@ -864,6 +864,7 @@ export interface ReservationSegment {
   flightNumber: string;
   bookingClass: string;
   status: string;
+  isPast?: boolean;
   // Enriched fields
   isCodeShare?: boolean;
   equipmentType?: string;

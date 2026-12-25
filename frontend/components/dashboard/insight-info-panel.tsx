@@ -388,12 +388,12 @@ function MultiSegmentInfo() {
       </div>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
         <KV label="Collection"><FieldBadge name="reservations" /></KV>
-        <KV label="Field"><FieldBadge name="reservations[].segments" /> (array length)</KV>
+        <KV label="Field"><FieldBadge name="reservations[].segments" /> (excluding isPast)</KV>
         <KV label="Sabre Source">Trip_SearchRS → Reservation → FlightSegment (array)</KV>
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <CodeBlock>{`for each reservation:
-  segCount = len(reservation.segments)
+  segCount = count(s for s in reservation.segments if not s.isPast)
   seg_counts[segCount] += 1
 multiSegmentPct = count(segments > 1)
                 / total × 100`}</CodeBlock>

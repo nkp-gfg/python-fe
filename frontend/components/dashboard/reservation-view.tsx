@@ -178,10 +178,21 @@ function ReservationCard({
               </h4>
               <div className="space-y-2">
                 {(r.segments ?? []).map((seg, i) => (
-                  <div key={i} className="flex items-center gap-2 text-xs rounded border p-2">
+                  <div
+                    key={i}
+                    className={cn(
+                      "flex items-center gap-2 text-xs rounded border p-2",
+                      seg.isPast && "opacity-60"
+                    )}
+                  >
                     <Badge variant="outline" className="text-[10px]">
                       {seg.marketingAirline}{seg.flightNumber}
                     </Badge>
+                    {seg.isPast && (
+                      <Badge variant="secondary" className="text-[9px] px-1">
+                        Already flown
+                      </Badge>
+                    )}
                     {seg.isCodeShare && seg.operatingAirline && (
                       <Badge variant="outline" className="text-[9px] px-1 border-indigo-300 text-indigo-600" title={`Operated by ${seg.operatingAirline}${seg.operatingFlightNumber || ""}`}>
                         op: {seg.operatingAirline}{seg.operatingFlightNumber || ""}
@@ -201,7 +212,7 @@ function ReservationCard({
                       variant="outline"
                       className={cn(
                         "text-[10px]",
-                        seg.status === "HK" ? "border-emerald-300 text-emerald-600" : ""
+                        seg.status === "HK" && !seg.isPast ? "border-emerald-300 text-emerald-600" : ""
                       )}
                     >
                       {seg.status}
