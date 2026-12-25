@@ -21,6 +21,9 @@ export interface ClassCounts {
   available: number;
   thru: number;
   local: number;
+  // Absent on status records ingested before ticket counts were captured.
+  paperTicket?: number;
+  electronicTicket?: number;
   onBoard: number;
   boardingPasses: number;
   meals: number;
