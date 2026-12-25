@@ -400,6 +400,52 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
 
 # ── Reservations ───────────────────────────────────────────────────────────
 
+def _text(val):
+    if isinstance(val, dict):
+        val = val.get("#text", "")
+    if isinstance(val, list):
+        return ", ".join(t for t in (_text(v) for v in val) if t)
+    return str(val).strip() if val is not None else ""
+
+
+def _convert_divide_links(records):
+    links = []
+    for rec in _ensure_list(records):
+        if not isinstance(rec, dict):
+            continue
+        links.append({
+            "recordLocator": _text(rec.get("RecordLocator")),
+            "divideTimestamp": _text(rec.get("DivideTimestamp")),
+            "originalPartySize": _safe_int(_text(rec.get("OriginalNumberOfPax"))),
+            "currentPartySize": _safe_int(_text(rec.get("CurrentNumberOfPax"))),
+            "passengerNames": _text(rec.get("CurrentPassengerNames")),
+        })
+    return links
+
+
+def _convert_divide_split(booking, number_in_party):
+    """Read BookingDetails/DivideSplitDetails into split-to/split-from links.
+
+    ``numberInParty`` on a divided record is the post-split count; the
+    original party size only survives on these links.
+    """
+    split_to = []
+    split_from = []
+    for details in _ensure_list(booking.get("DivideSplitDetails")):
+        if not isinstance(details, dict):
+            continue
+        split_to.extend(_convert_divide_links(details.get("SplitToRecord")))
+        split_from.extend(_convert_divide_links(details.get("SplitFromRecord")))
+
+    links = split_to + split_from
+    if links:
+        original = max(link["originalPartySize"] for link in links)
+        current = min(link["currentPartySize"] for link in links)
+    else:
+        original = current = number_in_party
+    return {"splitTo": split_to, "splitFrom": split_from}, original, current
+
+
 def convert_reservations(raw_data, airline, flight_number, departure_airport, departure_date):
     """Convert Trip_SearchRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -709,9 +755,16 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                         form_of_payment = other
                 break
 
+        number_in_party = _safe_int(inner.get("@numberInParty"))
+        divide_split, original_party_size, current_party_size = _convert_divide_split(
+            booking if isinstance(booking, dict) else {}, number_in_party)
+
         reservations.append({
             "pnr": pnr,
-            "numberInParty": _safe_int(inner.get("@numberInParty")),
+            "numberInParty": number_in_party,
+            "originalPartySize": original_party_size,
+            "currentPartySize": current_party_size,
+            "divideSplit": divide_split,
             "numberOfInfants": _safe_int(inner.get("@numberOfInfants")),
             "createdAt": booking.get("CreationTimestamp", ""),
             "updatedAt": booking.get("UpdateTimestamp", booking.get("ModificationTimestamp", "")),

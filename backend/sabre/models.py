@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 # ── Flight Status (ACS_FlightDetailRS) ────────────────────────────────────
@@ -178,11 +178,32 @@ class AncillaryServiceEntry(BaseModel):
     subGroupCode: str = ""
 
 
+class DivideSplitLink(BaseModel):
+    """Other record a divided PNR was split to or from."""
+
+    recordLocator: str = ""
+    divideTimestamp: str = ""
+    originalPartySize: int = 0
+    currentPartySize: int = 0
+    passengerNames: str = ""
+
+
+class DivideSplit(BaseModel):
+    """Sabre DivideSplitDetails for a reservation."""
+
+    splitTo: list[DivideSplitLink] = Field(default_factory=lambda: [])
+    splitFrom: list[DivideSplitLink] = Field(default_factory=lambda: [])
+
+
 class ReservationRecord(BaseModel):
     """Single PNR/reservation."""
 
     pnr: str = ""
+    # Post-split count for a divided PNR; see originalPartySize / divideSplit.
     numberInParty: int = 0
+    originalPartySize: int | None = None
+    currentPartySize: int | None = None
+    divideSplit: DivideSplit = Field(default_factory=DivideSplit)
     numberOfInfants: int = 0
     createdAt: str = ""
     updatedAt: str = ""
@@ -196,6 +217,14 @@ class ReservationRecord(BaseModel):
     ancillaryServices: list[AncillaryServiceEntry] = Field(
         default_factory=lambda: [])
     receivedFrom: str = ""
+
+    @model_validator(mode="after")
+    def _default_party_sizes(self):
+        if self.originalPartySize is None:
+            self.originalPartySize = self.numberInParty
+        if self.currentPartySize is None:
+            self.currentPartySize = self.numberInParty
+        return self
 
 
 class ReservationsResponse(BaseModel):

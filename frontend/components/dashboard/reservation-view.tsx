@@ -14,6 +14,7 @@ import {
   MessageSquare,
   ShieldCheck,
   ShoppingBag,
+  Split,
 } from "lucide-react";
 import { format } from "date-fns";
 import { fetchReservations } from "@/lib/api";
@@ -56,6 +57,12 @@ function ReservationCard({
   onToggle: () => void;
 }) {
   const r = reservation;
+  const splitTo = r.divideSplit?.splitTo ?? [];
+  const splitFrom = r.divideSplit?.splitFrom ?? [];
+  const splitLinks = [
+    ...splitTo.map((link) => ({ ...link, direction: "to" as const })),
+    ...splitFrom.map((link) => ({ ...link, direction: "from" as const })),
+  ];
   return (
     <Card className="overflow-hidden">
       <button
@@ -70,6 +77,16 @@ function ReservationCard({
                 <Users className="h-3 w-3 mr-0.5" />
                 {r.numberInParty}
               </Badge>
+              {splitLinks.length > 0 && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] border-rose-300 text-rose-600"
+                  title={`Divided booking: originally ${r.originalPartySize ?? r.numberInParty} in party`}
+                >
+                  <Split className="h-3 w-3 mr-0.5" />
+                  Divided · orig {r.originalPartySize ?? r.numberInParty}
+                </Badge>
+              )}
               {r.numberOfInfants > 0 && (
                 <Badge variant="outline" className="text-[10px] border-amber-300 text-amber-600">
                   {r.numberOfInfants} Inf
@@ -169,6 +186,37 @@ function ReservationCard({
               </TableBody>
             </Table>
           </div>
+
+          {/* Divided booking links */}
+          {splitLinks.length > 0 && (
+            <div>
+              <h4 className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1">
+                <Split className="h-3 w-3" /> Divided Booking
+                <span className="ml-1">
+                  (original party {r.originalPartySize ?? r.numberInParty}, now {r.currentPartySize ?? r.numberInParty})
+                </span>
+              </h4>
+              <div className="space-y-1">
+                {splitLinks.map((link, i) => (
+                  <div key={i} className="flex items-center gap-2 text-xs rounded border p-2">
+                    <Badge variant="outline" className="text-[10px]">
+                      Split {link.direction}
+                    </Badge>
+                    <span className="font-mono font-medium">{link.recordLocator}</span>
+                    <span className="text-muted-foreground">
+                      {link.originalPartySize} → {link.currentPartySize} pax
+                    </span>
+                    {link.passengerNames && (
+                      <span className="text-muted-foreground">{link.passengerNames}</span>
+                    )}
+                    <span className="text-muted-foreground ml-auto">
+                      {link.divideTimestamp ? formatDate(link.divideTimestamp) : "—"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Segments */}
           {(r.segments ?? []).length > 0 && (

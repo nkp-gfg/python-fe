@@ -904,9 +904,24 @@ export interface AncillaryService {
   subGroupCode: string;
 }
 
+export interface DivideSplitLink {
+  recordLocator: string;
+  divideTimestamp: string;
+  originalPartySize: number;
+  currentPartySize: number;
+  passengerNames: string;
+}
+
 export interface Reservation {
   pnr: string;
+  /** Post-split count when the PNR was divided; see originalPartySize. */
   numberInParty: number;
+  originalPartySize?: number;
+  currentPartySize?: number;
+  divideSplit?: {
+    splitTo: DivideSplitLink[];
+    splitFrom: DivideSplitLink[];
+  };
   numberOfInfants: number;
   createdAt: string;
   updatedAt: string;

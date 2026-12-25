@@ -400,6 +400,16 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
 
 # ── Reservations Diff ─────────────────────────────────────────────────────
 
+def _split_links(reservation):
+    """Map (direction, recordLocator) to each DivideSplitDetails link."""
+    split = reservation.get("divideSplit") or {}
+    links = {}
+    for direction in ("splitTo", "splitFrom"):
+        for link in split.get(direction) or []:
+            links[(direction, link.get("recordLocator", ""))] = link
+    return links
+
+
 def diff_reservations(before_snap, after_snap, flight_info):
     """
     Compare two reservations snapshots.
@@ -420,10 +430,12 @@ def diff_reservations(before_snap, after_snap, flight_info):
     # New reservations
     for pnr in after_pnrs - before_pnrs:
         r = after_res[pnr]
+        split_links = _split_links(r)
         changes.append(_make_change(
             flight_info, "RESERVATION_ADDED", before_id, after_id,
             field="reservation",
             new_value=f"pnr={pnr} party={r.get('numberInParty', 0)}",
+            metadata={"divideSplit": r.get("divideSplit")} if split_links else None,
         ))
 
     # Removed reservations
@@ -445,6 +457,26 @@ def diff_reservations(before_snap, after_snap, flight_info):
                 field=f"reservation.{pnr}.numberInParty",
                 old_value=b.get("numberInParty"),
                 new_value=a.get("numberInParty"),
+            ))
+
+        before_links = _split_links(b)
+        for key, link in _split_links(a).items():
+            if key in before_links:
+                continue
+            direction, locator = key
+            changes.append(_make_change(
+                flight_info, "RESERVATION_DIVIDED", before_id, after_id,
+                field=f"reservation.{pnr}.divideSplit.{direction}",
+                new_value=locator,
+                metadata={
+                    "pnr": pnr,
+                    "direction": direction,
+                    "recordLocator": locator,
+                    "divideTimestamp": link.get("divideTimestamp", ""),
+                    "originalPartySize": link.get("originalPartySize"),
+                    "currentPartySize": link.get("currentPartySize"),
+                    "passengerNames": link.get("passengerNames", ""),
+                },
             ))
 
     logger.info("Reservations diff: %d changes detected", len(changes))
