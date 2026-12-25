@@ -12,7 +12,7 @@ import os
 import re
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, time as dt_time, timezone
 
 import requests
 import structlog
@@ -40,6 +40,45 @@ def _log_retry(retry_state):
 class SabreError(Exception):
     """Raised when a Sabre API call fails."""
     pass
+
+
+_FULL_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_TIME_RE = re.compile(r"^\d{2}:\d{2}(:\d{2})?$")
+
+
+def _sabre_full_date(value):
+    """Parse a YYYY-MM-DD departure date that sws:dateTime can carry with its year."""
+    if isinstance(value, datetime):
+        value = value.date()
+    if not isinstance(value, date):
+        text = str(value or "")
+        if not _FULL_DATE_RE.match(text):
+            raise SabreError(
+                f"Invalid departure date {value!r}: expected YYYY-MM-DD")
+        try:
+            value = date.fromisoformat(text)
+        except ValueError as exc:
+            raise SabreError(f"Invalid departure date {text!r}: {exc}") from exc
+    # sws:dateTime only admits years 1900-2099.
+    if not 1900 <= value.year <= 2099:
+        raise SabreError(
+            f"Departure date {value.isoformat()} is outside Sabre's supported years")
+    return value
+
+
+def _sabre_time(value):
+    """Parse an optional HH:MM[:SS] local time; None means midnight."""
+    if value is None:
+        return dt_time(0, 0)
+    if isinstance(value, dt_time):
+        return value
+    text = str(value)
+    if not _TIME_RE.match(text):
+        raise SabreError(f"Invalid departure time {value!r}: expected HH:MM")
+    try:
+        return dt_time.fromisoformat(text)
+    except ValueError as exc:
+        raise SabreError(f"Invalid departure time {text!r}: {exc}") from exc
 
 
 class SabreClient:
@@ -355,15 +394,18 @@ class SabreClient:
     # ── Verify Flight Details ──────────────────────────────────────────────
 
     def verify_flight_details(self, airline, flight_number, departure_date,
-                              origin, destination=""):
+                              origin, destination="", departure_time=None):
         """
         Call VerifyFlightDetailsLLSRQ to get published schedule data.
-        departure_date: YYYY-MM-DD (converted to MM-DDTHH:MM for Sabre).
+        departure_date: YYYY-MM-DD, sent to Sabre with its year.
+        departure_time: optional local departure time (datetime.time or
+        "HH:MM[:SS]"); defaults to 00:00.
         Returns (parsed_body_dict, raw_xml_string, request_meta).
+        meta["departureDate"] is the calendar date Sabre was asked for.
         """
-        # Sabre expects DepartureDateTime as MM-DDTHH:MM (no year)
-        mm_dd = departure_date[5:]  # "2026-03-25" → "03-25"
-        departure_datetime = f"{mm_dd}T00:00"
+        dep_date = _sabre_full_date(departure_date)
+        dep_time = _sabre_time(departure_time)
+        departure_datetime = f"{dep_date.isoformat()}T{dep_time.strftime('%H:%M')}"
         body = templates.VERIFY_FLIGHT_DETAILS.format(
             **self._common_vars(),
             airline=airline,
@@ -382,5 +424,7 @@ class SabreClient:
             "durationMs": duration_ms,
             "sessionToken": self._token,
             "conversationId": self._conversation_id,
+            "departureDate": dep_date.isoformat(),
+            "departureDateTime": departure_datetime,
         }
         return data, xml_text, meta
