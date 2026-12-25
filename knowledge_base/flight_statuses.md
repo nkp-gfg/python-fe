@@ -40,6 +40,7 @@ Beyond the status itself, the differ tracks these flight-level fields:
 | `gate` | `GATE_CHANGE` |
 | `terminal` | `TERMINAL_CHANGE` |
 | `boardingTime` | `BOARDING_TIME_CHANGE` |
+| `automaticOnBoard` (Sabre `AutoOn`; anything other than `OFF`/blank sets `automaticBoardingInProgress`) | `AUTO_ON_BOARD_CHANGE` |
 | `jumpSeat.cockpit`, `jumpSeat.cabin` | `JUMPSEAT_CHANGE` |
 | Per-class booked/onBoard/boardingPasses | `COUNT_CHANGE` |
 

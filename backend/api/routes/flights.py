@@ -9,6 +9,7 @@ from pymongo.errors import PyMongoError
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.converter import apply_automatic_on_board
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["flights"])
@@ -46,6 +47,19 @@ def _strip_id(doc):
         doc.pop("_id", None)
         doc.pop("_raw", None)
     return doc
+
+
+def _flight_status_response(doc):
+    """Strip internal fields from a flight-status doc, keeping the AutoOn indicator."""
+    return _strip_id(apply_automatic_on_board(doc))
+
+
+def _automatic_boarding_fields(fs):
+    fs = fs or {}
+    return {
+        "automaticOnBoard": fs.get("automaticOnBoard", ""),
+        "automaticBoardingInProgress": bool(fs.get("automaticBoardingInProgress", False)),
+    }
 
 
 def _empty_cabin_detail():
@@ -1422,6 +1436,7 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
             "economySouls": analysis.get("cabinTotals", {}).get("economy", {}).get("souls", 0),
             "businessSouls": analysis.get("cabinTotals", {}).get("business", {}).get("souls", 0),
             "trackedChanges": tracked_changes,
+            **_automatic_boarding_fields(fs),
         },
         "dataIntegrity": data_integrity,
         "fetchedAt": fetched_at,
@@ -1602,6 +1617,7 @@ def _summarize_flight_for_list_fast(flight_status_doc, passenger_doc):
             "soulsOnBoard": ops["soulsOnBoard"],
             "economySouls": ops["economySouls"],
             "businessSouls": ops["businessSouls"],
+            **_automatic_boarding_fields(flight_status_doc),
         },
         "flightPhase": phase,
     }
@@ -1619,9 +1635,16 @@ def list_flights(
     # ── Parallel aggregation: latest doc per flight key from each collection ──
     def _agg_flight_status():
         pipeline = _latest_per_flight_agg(match, extra_project={"doc._raw": 0})
+        # Docs stored before automaticOnBoard existed only have AutoOn inside _raw.
+        pipeline.insert(len(pipeline) - 1, {"$addFields": {
+            "doc.automaticOnBoard": {"$ifNull": [
+                "$doc.automaticOnBoard",
+                "$doc._raw.ItineraryResponseList.ItineraryInfoResponse.AutoOn",
+            ]},
+        }})
         return {
             (d["_id"]["airline"], d["_id"]["flightNumber"],
-             d["_id"]["origin"], d["_id"]["departureDate"]): d["doc"]
+             d["_id"]["origin"], d["_id"]["departureDate"]): apply_automatic_on_board(d["doc"])
             for d in db["flight_status"].aggregate(pipeline, allowDiskUse=True)
         }
 
@@ -1940,9 +1963,9 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
 
     def fetch_flight_status():
         if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "flight_status", snapshot_sequence, origin, date)
+            return _flight_status_response(get_snapshot_data_as_of(db, flight_number, "flight_status", snapshot_sequence, origin, date))
         doc = db["flight_status"].find_one(query, sort=[("fetchedAt", -1)])
-        return _strip_id(doc)
+        return _flight_status_response(doc)
 
     def fetch_passenger_list():
         if snapshot_sequence:
@@ -2155,7 +2178,7 @@ def get_flight_status(
         doc = db["flight_status"].find_one(query, sort=[("fetchedAt", -1)])
     if not doc:
         raise HTTPException(status_code=404, detail="Flight status not found")
-    return _strip_id(doc)
+    return _flight_status_response(doc)
 
 
 @router.get("/{flight_number}/status/history")
@@ -2176,7 +2199,7 @@ def get_flight_status_history(
         query["departureDate"] = date
 
     cursor = db["flight_status"].find(query).sort("fetchedAt", -1).limit(limit)
-    return [_strip_id(doc) for doc in cursor]
+    return [_flight_status_response(doc) for doc in cursor]
 
 
 @router.get("/{flight_number}/phase-journey")

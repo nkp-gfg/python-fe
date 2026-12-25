@@ -7,6 +7,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.converter import apply_automatic_on_board
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["changes"])
@@ -68,10 +69,13 @@ def _reservations_metrics(data):
 def _flight_status_metrics(data):
     if not isinstance(data, dict):
         return {}
+    data = apply_automatic_on_board(dict(data))
     return {
         "status": data.get("status", ""),
         "gate": data.get("gate", ""),
         "terminal": data.get("terminal", ""),
+        "automaticOnBoard": data["automaticOnBoard"],
+        "automaticBoardingInProgress": data["automaticBoardingInProgress"],
     }
 
 
@@ -284,6 +288,8 @@ def restore_snapshot_version(
         if not isinstance(data, dict):
             continue
 
+        if snapshot_type == "flight_status":
+            apply_automatic_on_board(data)
         data.pop("_id", None)
         data.pop("_raw", None)
         data["fetchedAt"] = now_iso
@@ -456,6 +462,7 @@ def _categorize_event(change_type: str) -> str:
         "GATE_CHANGE": "flight",
         "TERMINAL_CHANGE": "flight",
         "BOARDING_TIME_CHANGE": "flight",
+        "AUTO_ON_BOARD_CHANGE": "boarding",
         "JUMPSEAT_CHANGE": "flight",
         "COUNT_CHANGE": "capacity",
         "RESERVATION_ADDED": "reservation",
@@ -508,6 +515,9 @@ def _describe_event(change: dict) -> str:
 
     if change_type == "BOARDING_TIME_CHANGE":
         return f"Boarding time updated: {new_val}"
+
+    if change_type == "AUTO_ON_BOARD_CHANGE":
+        return f"Automatic on-board indicator: {old_val or 'not set'} → {new_val or 'not set'}"
 
     if change_type == "PRIORITY_CHANGE":
         event = metadata.get("event", "")
