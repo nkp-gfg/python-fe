@@ -40,6 +40,21 @@ def _set_cache(key, data):
     _dashboard_cache[key] = (data, time.time())
 
 
+# Sabre SSR action codes. Only confirmed requests are services to deliver;
+# a missing code (older documents) is treated as unconfirmed.
+CONFIRMED_SSR_ACTION_CODES = frozenset({"HK", "KK"})
+PENDING_SSR_ACTION_CODES = frozenset({"NN"})
+
+
+def _ssr_status(action_code):
+    code = (action_code or "").strip().upper() if isinstance(action_code, str) else ""
+    if code in CONFIRMED_SSR_ACTION_CODES:
+        return "confirmed"
+    if code in PENDING_SSR_ACTION_CODES:
+        return "pending"
+    return None
+
+
 def _strip_id(doc):
     """Remove MongoDB _id and _raw from response."""
     if doc:
@@ -903,14 +918,22 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
 
     # ── 14. Meal code detail ────────────────────────────────
     meal_codes = {}
+    pending_meal_codes = {}
     if reservation_doc:
         for rv in reservation_doc.get("reservations", []):
             for pax in rv.get("passengers", []):
                 meal = pax.get("specialMeal", "")
-                if meal:
+                if not meal:
+                    continue
+                status = _ssr_status(pax.get("specialMealActionCode"))
+                if status == "confirmed":
                     meal_codes[meal] = meal_codes.get(meal, 0) + 1
+                elif status == "pending":
+                    pending_meal_codes[meal] = pending_meal_codes.get(meal, 0) + 1
     insights["mealCodes"] = dict(
         sorted(meal_codes.items(), key=lambda x: -x[1]))
+    insights["pendingMealCodes"] = dict(
+        sorted(pending_meal_codes.items(), key=lambda x: -x[1]))
 
     # ── 15. Boarding rate vs schedule ───────────────────────
     boarded_total = sum(1 for px in passengers if px.get("isBoarded"))
@@ -1369,6 +1392,8 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
     if reservation_doc:
         meal_counts = {}
         wheelchair_counts = {}
+        pending_meal_counts = {}
+        pending_wheelchair_counts = {}
         total_emergency = 0
         total_ff = 0
         ff_tiers = {}
@@ -1383,10 +1408,18 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
             for pax in rv.get("passengers", []):
                 meal = pax.get("specialMeal", "")
                 if meal:
-                    meal_counts[meal] = meal_counts.get(meal, 0) + 1
+                    status = _ssr_status(pax.get("specialMealActionCode"))
+                    if status == "confirmed":
+                        meal_counts[meal] = meal_counts.get(meal, 0) + 1
+                    elif status == "pending":
+                        pending_meal_counts[meal] = pending_meal_counts.get(meal, 0) + 1
                 wc = pax.get("wheelchairCode", "")
                 if wc:
-                    wheelchair_counts[wc] = wheelchair_counts.get(wc, 0) + 1
+                    status = _ssr_status(pax.get("wheelchairActionCode"))
+                    if status == "confirmed":
+                        wheelchair_counts[wc] = wheelchair_counts.get(wc, 0) + 1
+                    elif status == "pending":
+                        pending_wheelchair_counts[wc] = pending_wheelchair_counts.get(wc, 0) + 1
                 if pax.get("hasEmergencyContact"):
                     total_emergency += 1
                 if pax.get("frequentFlyerNumber"):
@@ -1399,6 +1432,10 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
             "totalSpecialMeals": sum(meal_counts.values()),
             "wheelchairs": wheelchair_counts,
             "totalWheelchairs": sum(wheelchair_counts.values()),
+            "pendingSpecialMeals": pending_meal_counts,
+            "totalPendingSpecialMeals": sum(pending_meal_counts.values()),
+            "pendingWheelchairs": pending_wheelchair_counts,
+            "totalPendingWheelchairs": sum(pending_wheelchair_counts.values()),
             "emergencyContacts": total_emergency,
             "frequentFlyers": total_ff,
             "ffTiers": ff_tiers,

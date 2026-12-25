@@ -1392,10 +1392,21 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                       <div className="text-sm font-medium">{tabLabels[activeTab]}</div>
                       <div className="flex items-center gap-2 flex-wrap">
                         {/* Special Requests — inline in tab header */}
-                        {dashboard.specialRequestsSummary && (dashboard.specialRequestsSummary.totalSpecialMeals > 0 || dashboard.specialRequestsSummary.totalWheelchairs > 0 || dashboard.specialRequestsSummary.frequentFlyers > 0) && (
+                        {dashboard.specialRequestsSummary && (dashboard.specialRequestsSummary.totalSpecialMeals > 0 || dashboard.specialRequestsSummary.totalWheelchairs > 0 || (dashboard.specialRequestsSummary.totalPendingSpecialMeals ?? 0) > 0 || (dashboard.specialRequestsSummary.totalPendingWheelchairs ?? 0) > 0 || dashboard.specialRequestsSummary.frequentFlyers > 0) && (
                           <>
                             {dashboard.specialRequestsSummary.totalSpecialMeals > 0 && (
                               <span className="text-xs font-semibold text-orange-500">{dashboard.specialRequestsSummary.totalSpecialMeals} <span className="text-[10px] font-normal text-muted-foreground">Meals</span></span>
+                            )}
+                            {dashboard.specialRequestsSummary.totalWheelchairs > 0 && (
+                              <span className="text-xs font-semibold text-sky-500">{dashboard.specialRequestsSummary.totalWheelchairs} <span className="text-[10px] font-normal text-muted-foreground">WCH</span></span>
+                            )}
+                            {((dashboard.specialRequestsSummary.totalPendingSpecialMeals ?? 0) + (dashboard.specialRequestsSummary.totalPendingWheelchairs ?? 0)) > 0 && (
+                              <span
+                                className="text-xs font-semibold text-muted-foreground"
+                                title="Meal/wheelchair requests not yet confirmed by the airline (NN) — not services to deliver"
+                              >
+                                {(dashboard.specialRequestsSummary.totalPendingSpecialMeals ?? 0) + (dashboard.specialRequestsSummary.totalPendingWheelchairs ?? 0)} <span className="text-[10px] font-normal">Pending SSR</span>
+                              </span>
                             )}
                             {dashboard.specialRequestsSummary.frequentFlyers > 0 && (
                               <span className="text-xs font-semibold text-yellow-500">{dashboard.specialRequestsSummary.frequentFlyers} <span className="text-[10px] font-normal text-muted-foreground">FF</span></span>
@@ -1405,6 +1416,9 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                             )}
                             {Object.entries(dashboard.specialRequestsSummary?.specialMeals ?? {}).sort((a, b) => b[1] - a[1]).map(([code, count]) => (
                               <Badge key={code} variant="outline" className="text-[9px] px-1 py-0 border-orange-300 text-orange-600">{code}: {count}</Badge>
+                            ))}
+                            {Object.entries({ ...(dashboard.specialRequestsSummary?.pendingSpecialMeals ?? {}), ...(dashboard.specialRequestsSummary?.pendingWheelchairs ?? {}) }).sort((a, b) => b[1] - a[1]).map(([code, count]) => (
+                              <Badge key={`pending-${code}`} variant="outline" className="text-[9px] px-1 py-0 border-dashed text-muted-foreground" title="Not confirmed (NN)">{code}: {count} NN</Badge>
                             ))}
                             {Object.entries(dashboard.specialRequestsSummary?.ffTiers ?? {}).sort((a, b) => b[1] - a[1]).map(([tier, count]) => (
                               <Badge key={tier} variant="outline" className="text-[9px] px-1 py-0 border-yellow-300 text-yellow-600">{tier}: {count}</Badge>

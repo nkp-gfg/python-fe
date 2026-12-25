@@ -54,6 +54,14 @@ def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _ssr_action_code(request):
+    """Return the Sabre action/status code (HK, KK, NN, UC, ...) of an SSR element."""
+    code = request.get("ActionCode", "")
+    if isinstance(code, dict):
+        code = code.get("#text", "")
+    return code.strip().upper() if isinstance(code, str) else ""
+
+
 # ── Flight Status ──────────────────────────────────────────────────────────
 
 def _extract_flight_remarks(data):
@@ -497,16 +505,20 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
             if isinstance(meal_request, list):
                 meal_request = meal_request[0] if meal_request else {}
             special_meal = ""
+            special_meal_action = ""
             if isinstance(meal_request, dict) and meal_request.get("MealType"):
                 special_meal = meal_request.get("MealType", "")
+                special_meal_action = _ssr_action_code(meal_request)
 
             # Wheelchair request
             wheelchair_req = special_requests.get("WheelchairRequest", {})
             if isinstance(wheelchair_req, list):
                 wheelchair_req = wheelchair_req[0] if wheelchair_req else {}
             wheelchair_code = ""
+            wheelchair_action = ""
             if isinstance(wheelchair_req, dict) and wheelchair_req.get("WheelchairCode"):
                 wheelchair_code = wheelchair_req.get("WheelchairCode", "")
+                wheelchair_action = _ssr_action_code(wheelchair_req)
 
             # Emergency contact
             emergency_req = special_requests.get("EmergencyContactRequest", {})
@@ -537,7 +549,9 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                 "ffStatus": ff_status,
                 "ffSupplierCode": ff_supplier,
                 "specialMeal": special_meal,
+                "specialMealActionCode": special_meal_action,
                 "wheelchairCode": wheelchair_code,
+                "wheelchairActionCode": wheelchair_action,
                 "hasEmergencyContact": has_emergency_contact,
                 "docaAddress": doca_address,
             })

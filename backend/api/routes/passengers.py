@@ -49,9 +49,13 @@ def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_seq
                 meal = p.get("specialMeal", "")
                 if meal:
                     entry["specialMeal"] = meal
+                    entry["specialMealActionCode"] = p.get(
+                        "specialMealActionCode", "")
                 wc = p.get("wheelchairCode", "")
                 if wc:
                     entry["wheelchairCode"] = wc
+                    entry["wheelchairActionCode"] = p.get(
+                        "wheelchairActionCode", "")
                 if p.get("hasEmergencyContact"):
                     entry["hasEmergencyContact"] = True
                 ff_tier = p.get("ffTierLevel", "")
@@ -116,8 +120,10 @@ def get_passengers(
         p["nationality"] = enrichment.get("nationality", "")
         if "specialMeal" in enrichment:
             p["specialMeal"] = enrichment["specialMeal"]
+            p["specialMealActionCode"] = enrichment["specialMealActionCode"]
         if "wheelchairCode" in enrichment:
             p["wheelchairCode"] = enrichment["wheelchairCode"]
+            p["wheelchairActionCode"] = enrichment["wheelchairActionCode"]
         if "hasEmergencyContact" in enrichment:
             p["hasEmergencyContact"] = enrichment["hasEmergencyContact"]
         if "ffTierLevel" in enrichment:

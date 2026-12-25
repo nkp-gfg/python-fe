@@ -231,6 +231,11 @@ export interface SpecialRequestsSummary {
   totalSpecialMeals: number;
   wheelchairs: Record<string, number>;
   totalWheelchairs: number;
+  // Requests still awaiting confirmation (Sabre action code NN) — not services to deliver
+  pendingSpecialMeals?: Record<string, number>;
+  totalPendingSpecialMeals?: number;
+  pendingWheelchairs?: Record<string, number>;
+  totalPendingWheelchairs?: number;
   emergencyContacts: number;
   frequentFlyers: number;
   ffTiers: Record<string, number>;
@@ -480,7 +485,9 @@ export interface PassengerRecord {
   vcrCouponNumber?: string;
   // Enriched from reservations (cross-referenced)
   specialMeal?: string;
+  specialMealActionCode?: string;
   wheelchairCode?: string;
+  wheelchairActionCode?: string;
   hasEmergencyContact?: boolean;
   ffTierLevel?: string;
   ffTierName?: string;
@@ -844,7 +851,9 @@ export interface ReservationPassenger {
   frequentFlyerAirline: string;
   // Enriched fields
   specialMeal?: string;
+  specialMealActionCode?: string;
   wheelchairCode?: string;
+  wheelchairActionCode?: string;
   hasEmergencyContact?: boolean;
   docaAddress?: string;
   seatStatusCode?: string;
@@ -1393,6 +1402,7 @@ export interface FlightInsights {
   infantTracking: { total: number; details: string[] };
   wheelchairTypes: Record<string, number>;
   mealCodes: Record<string, number>;
+  pendingMealCodes?: Record<string, number>;
   boardingRate: InsightsBoardingRate;
   changeVelocity: InsightsChangeVelocity;
   revenueClassMix: Record<string, number>;
