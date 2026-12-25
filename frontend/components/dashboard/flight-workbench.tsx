@@ -125,6 +125,13 @@ interface FlightWorkbenchProps {
   initialSelection?: FlightSelection;
 }
 
+/** Rail order: newest departure date first, then flight number ascending. */
+function compareRailOrder(a: FlightListItem, b: FlightListItem): number {
+  const dateCmp = b.departureDate.localeCompare(a.departureDate);
+  if (dateCmp !== 0) return dateCmp;
+  return a.flightNumber.localeCompare(b.flightNumber);
+}
+
 export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -183,23 +190,6 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
     null;
 
   const deferredSelected = useDeferredValue(effectiveSelected);
-
-  // Auto-select the first flight once the list arrives, but only if the user
-  // hasn't selected anything yet. This delays dashboard/tree queries until
-  // flights are present without reading refs during render.
-  useEffect(() => {
-    if (selected || initialSelection || !flights || flights.length === 0) {
-      return;
-    }
-
-    startTransition(() => {
-      setSelected({
-        flightNumber: flights[0].flightNumber,
-        origin: flights[0].origin,
-        date: flights[0].departureDate,
-      });
-    });
-  }, [selected, initialSelection, flights]);
 
   const { data: dashboard, isLoading: dashboardLoading, error: dashboardError, refetch: refetchDashboard, isFetching: dashboardFetching } = useQuery({
     queryKey: [
@@ -405,13 +395,27 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
         .toLowerCase();
       return haystack.includes(debouncedSearch.toLowerCase());
     });
-    list.sort((a, b) => {
-      const dateCmp = b.departureDate.localeCompare(a.departureDate);
-      if (dateCmp !== 0) return dateCmp;
-      return a.flightNumber.localeCompare(b.flightNumber);
-    });
+    list.sort(compareRailOrder);
     return list;
   }, [flights, debouncedSearch, dateFilter, statusFilter, relativeDateMap]);
+
+  // Auto-select the flight at the top of the rail once the list arrives, but
+  // only if the user hasn't selected anything yet. GET /flights returns rows
+  // oldest-first, so the default must come from the rail's own ordering.
+  const railHead = filteredFlights[0];
+  useEffect(() => {
+    if (selected || initialSelection || !railHead) {
+      return;
+    }
+
+    startTransition(() => {
+      setSelected({
+        flightNumber: railHead.flightNumber,
+        origin: railHead.origin,
+        date: railHead.departureDate,
+      });
+    });
+  }, [selected, initialSelection, railHead]);
 
   function selectFlight(flight: FlightListItem) {
     const next = {
