@@ -384,6 +384,9 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
         "scheduledDeparture": dep_dates.get("Scheduled_DepartureDate", ""),
         "estimatedDeparture": dep_dates.get("Estimated_DepartureDate", ""),
         "departureTime": dep_dates.get("DepartureTime", ""),
+        # Overnight flights arrive on a later date than they depart.
+        "scheduledArrival": dep_dates.get("Scheduled_ArrivalDate", ""),
+        "estimatedArrival": dep_dates.get("Estimated_ArrivalDate", ""),
         "arrivalTime": dep_dates.get("ArrivalTime", ""),
         "cabinSummary": cabin_summary,
         "totalPassengers": len(passengers),

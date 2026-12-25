@@ -552,6 +552,8 @@ export interface PassengerListResponse {
   scheduledDeparture?: string;
   estimatedDeparture?: string;
   departureTime?: string;
+  scheduledArrival?: string;
+  estimatedArrival?: string;
   arrivalTime?: string;
 }
 
