@@ -631,6 +631,9 @@ export interface AeDetail {
   groupCode: string;
   statusCode: string;
   usedEMD: string;
+  disassociated: string;
+  emdTicketNumber: string;
+  emdCouponNumber: string;
   quantity: number;
   price: string;
   currency: string;

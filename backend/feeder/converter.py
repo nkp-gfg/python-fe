@@ -926,11 +926,23 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 (seg.get("AEDetailsList") or {}).get("AEDetails", [])
             ):
                 price = ae.get("PriceDetails", {})
+                emd_number = ae.get("EMDTicketNumber")
+                if isinstance(emd_number, dict):
+                    emd_text = emd_number.get("#text", "")
+                    emd_coupon = emd_number.get("@couponNumber", "")
+                else:
+                    emd_text = str(emd_number) if emd_number else ""
+                    emd_coupon = ""
                 ae_details.append({
                     "itemId": ae.get("ItemID", ""),
                     "groupCode": ae.get("ATPCOGroupCode", ""),
                     "statusCode": ae.get("StatusCode", ""),
                     "usedEMD": ae.get("UsedEMD", ""),
+                    # Disassociated = EMD detached from the ticket (VCR);
+                    # independent of UsedEMD.
+                    "disassociated": ae.get("Disassociated") or "",
+                    "emdTicketNumber": emd_text,
+                    "emdCouponNumber": emd_coupon,
                     "quantity": _safe_int(ae.get("Quantity")),
                     "price": price.get("Amount", "") if isinstance(price, dict) else "",
                     "currency": price.get("Currency", "") if isinstance(price, dict) else "",
