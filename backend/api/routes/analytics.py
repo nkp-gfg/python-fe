@@ -169,7 +169,7 @@ def _run_network_analytics(date_from: str, date_to: str,
     overview["businessPassengers"] = business_pax
     overview["avgLoadFactor"] = avg_load_factor
 
-    # ── 3. Route Performance (passengers by origin) ───────────────────────
+    # ── 3. Route Performance (passengers by city pair) ────────────────────
     route_pipeline = [
         {"$match": pm},
         {"$sort": {"fetchedAt": -1}},
@@ -177,20 +177,22 @@ def _run_network_analytics(date_from: str, date_to: str,
             "_id": {"flightNumber": "$flightNumber", "origin": "$origin", "departureDate": "$departureDate"},
             "totalPassengers": {"$first": "$totalPassengers"},
             "origin": {"$first": "$origin"},
-            "cabinSummary": {"$first": "$cabinSummary"},
+            "destination": {"$first": "$destination"},
         }},
         {"$group": {
-            "_id": "$origin",
+            "_id": {"origin": "$origin", "destination": "$destination"},
             "totalPassengers": {"$sum": "$totalPassengers"},
             "flightCount": {"$sum": 1},
             "avgPassengers": {"$avg": "$totalPassengers"},
         }},
-        {"$sort": {"totalPassengers": -1}},
+        {"$sort": {"totalPassengers": -1, "_id.origin": 1, "_id.destination": 1}},
         {"$limit": 20},
     ]
     route_performance = list(db.passenger_list.aggregate(route_pipeline))
     for r in route_performance:
-        r["origin"] = r.pop("_id")
+        key = r.pop("_id")
+        r["origin"] = key.get("origin")
+        r["destination"] = key.get("destination")
         r["avgPassengers"] = round(r["avgPassengers"], 1)
 
     # ── 4. Booking Class Distribution ─────────────────────────────────────
