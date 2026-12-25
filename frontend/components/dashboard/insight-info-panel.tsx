@@ -795,8 +795,12 @@ function BoardingPassesInfo() {
         <KV label="Sabre Source">GetPassengerListRS → BoardingPassFlag</KV>
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
-        <CodeBlock>{`bp_issued = count(boardingPassIssued == true)
-issuedPct = bp_issued / total × 100`}</CodeBlock>
+        <CodeBlock>{`eligible = passengers where not standby
+bp_issued = count(eligible where boardingPassIssued == true)
+issuedPct = bp_issued / count(eligible) × 100`}</CodeBlock>
+        <p className="text-xs text-muted-foreground">
+          Standby passengers are excluded: Sabre leaves BoardingPassFlag false for them even when a standby boarding pass was issued.
+        </p>
       </Section>
     </div>
   );

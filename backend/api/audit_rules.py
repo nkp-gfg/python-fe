@@ -40,6 +40,12 @@ def _pax_name(p):
     return f"{p.get('lastName', '')}/{p.get('firstName', '')}".strip("/")
 
 
+def is_standby_passenger(p):
+    """Sabre keeps BoardingPassFlag false for standby passengers even when a
+    standby boarding pass was issued, so the flag says nothing about them."""
+    return bool(p.get("isStandby")) or p.get("passengerType") == "S"
+
+
 # ── Individual Rule Functions ─────────────────────────────────────────────
 
 def rule_desired_upgrade_not_processed(passengers, changes):
@@ -106,6 +112,8 @@ def rule_boarded_without_boarding_pass(passengers):
     """Passengers boarded but no boarding pass issued."""
     alerts = []
     for p in passengers:
+        if is_standby_passenger(p):
+            continue
         if p.get("isBoarded") and not p.get("boardingPassIssued"):
             alerts.append(_alert(
                 "BOARDED_WITHOUT_BP",
@@ -227,6 +235,8 @@ def rule_checkedin_without_boarding_pass(passengers):
     """Checked-in passengers without a boarding pass (may miss boarding)."""
     alerts = []
     for p in passengers:
+        if is_standby_passenger(p):
+            continue
         if p.get("isCheckedIn") and not p.get("isBoarded") and not p.get("boardingPassIssued"):
             alerts.append(_alert(
                 "CHECKEDIN_NO_BP",
