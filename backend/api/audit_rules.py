@@ -238,31 +238,53 @@ def rule_checkedin_without_boarding_pass(passengers):
     return alerts
 
 
+def _as_count(value):
+    try:
+        return max(int(value), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def rule_party_size_mismatch(passengers, reservations):
     """
-    Reservation numberInParty doesn't match actual passenger count on manifest.
+    Seated party size doesn't match actual passenger count on manifest.
+
+    numberInParty includes lap infants, but the passenger list carries a lap
+    infant on the accompanying adult's row (hasInfant / INF edit code) rather
+    than as a row of its own, so lap infants are taken out before comparing.
     """
     alerts = []
     pnr_counts = Counter()
+    pnr_lap_infants = Counter()
     for p in passengers:
         pnr = p.get("pnr", "")
         if pnr:
             pnr_counts[pnr] += 1
+            if p.get("hasInfant") or "INF" in (p.get("editCodes") or []):
+                pnr_lap_infants[pnr] += 1
 
     for r in reservations:
         pnr = r.get("pnr", "")
-        declared = r.get("numberInParty", 0)
+        party = _as_count(r.get("numberInParty", 0))
+        lap_infants = max(
+            _as_count(r.get("numberOfInfants", 0)),
+            pnr_lap_infants.get(pnr, 0),
+        )
+        declared = party - min(lap_infants, party)
         actual = pnr_counts.get(pnr, 0)
         # Only flag if PNR is on the manifest and counts differ
         if actual > 0 and declared != actual:
             alerts.append(_alert(
                 "PARTY_SIZE_MISMATCH",
                 WARNING,
-                f"PNR {pnr}: reservation says {declared} in party but {actual} on manifest",
+                f"PNR {pnr}: reservation says {declared} in party (excluding lap infants) "
+                f"but {actual} on manifest",
                 pnr=pnr,
                 details={
                     "declaredPartySize": declared,
                     "manifestCount": actual,
+                    "numberInParty": party,
+                    "lapInfants": lap_infants,
                 },
             ))
     return alerts
