@@ -181,7 +181,8 @@ def get_snapshots(
 
     cursor = db["snapshots"].find(
         query,
-        projection={"data": 0},  # Exclude the large data field
+        # Exclude the large data field and per-passenger gender records
+        projection={"data": 0, "passengerGenders": 0},
     ).sort("sequenceNumber", -1).limit(limit)
 
     results = []

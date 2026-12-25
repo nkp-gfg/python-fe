@@ -113,6 +113,21 @@ def _build_gender_lookup(reservation_doc):
     return lookup
 
 
+def _snapshot_gender_lookup(snapshot):
+    """Build a PNR+lastName → gender map from genders stored on a snapshot.
+
+    Snapshots stored before genders were captured have none, so they get no
+    gender split rather than one taken from a later reservation.
+    """
+    lookup = {}
+    for entry in snapshot.get("passengerGenders") or []:
+        pnr = entry.get("pnr", "")
+        gender = entry.get("gender", "")
+        if pnr and gender:
+            lookup[(pnr, entry.get("lastName", "").upper())] = gender
+    return lookup
+
+
 def _analyze_passengers(passengers, gender_lookup=None):
     """Deep passenger analysis: cabin × gender/age/staff breakdown."""
     result = {
@@ -2222,16 +2237,8 @@ def get_phase_journey(
         .sort("sequenceNumber", 1)
     )
 
-    # ── 3. Also fetch the reservations doc for gender lookup ──────
-    res_query = {"flightNumber": flight_number}
-    if origin:
-        res_query["departureAirport"] = origin
-    if date:
-        res_query["departureDate"] = date
-    reservation_doc = db["reservations"].find_one(
-        res_query, sort=[("fetchedAt", -1)])
-    gender_lookup = _build_gender_lookup(
-        reservation_doc) if reservation_doc else None
+    # ── 3. Gender for each phase comes from the genders stored on that
+    #       snapshot at ingest, never from the current reservation. ──
 
     # ── 4. Build a timeline: for each pl_snapshot, resolve the flight phase ──
     # Map fs snapshots by sequenceNumber for quick lookup
@@ -2268,7 +2275,8 @@ def get_phase_journey(
             # First snapshot in this phase — capture it
             seen_phases.add(phase)
             passengers = pl_data.get("passengers", [])
-            summary = _compute_phase_summary(passengers, gender_lookup)
+            summary = _compute_phase_summary(
+                passengers, _snapshot_gender_lookup(snap))
             phase_snapshots.append({
                 "phase": phase,
                 "label": PHASE_LABELS.get(phase, phase),
@@ -2301,7 +2309,8 @@ def get_phase_journey(
             passengers = current_pl.get("passengers", [])
             phase = _derive_phase_from_snapshot(
                 _strip_id(current_fs), _strip_id(current_pl))
-            summary = _compute_phase_summary(passengers, gender_lookup)
+            # Legacy passenger_list docs carry no capture-time gender.
+            summary = _compute_phase_summary(passengers)
             phase_snapshots.append({
                 "phase": phase,
                 "label": PHASE_LABELS.get(phase, phase),
