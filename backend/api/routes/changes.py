@@ -7,6 +7,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.differ import cabin_direction
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["changes"])
@@ -387,7 +388,7 @@ def get_passenger_timeline(
         event = {
             "timestamp": detected_at,
             "changeType": change_type,
-            "category": _categorize_event(change_type),
+            "category": _categorize_event(change),
             "description": _describe_event(change),
             "details": {
                 "field": change.get("field"),
@@ -398,9 +399,12 @@ def get_passenger_timeline(
 
         # Add upgrade-specific info
         if change_type in ("CABIN_CHANGE", "CLASS_CHANGE"):
+            direction = _cabin_move_direction(change)
             event["upgradeInfo"] = {
-                "direction": metadata.get("direction"),
-                "upgradeType": metadata.get("upgradeType"),
+                "direction": direction,
+                "upgradeType": (
+                    metadata.get("upgradeType") if direction == "UPGRADE" else None
+                ),
                 "upgradeCode": metadata.get("upgradeCode"),
             }
 
@@ -436,15 +440,37 @@ def get_passenger_timeline(
     }
 
 
-def _categorize_event(change_type: str) -> str:
-    """Categorize change type for UI grouping."""
+def _cabin_move_direction(change: dict):
+    """Direction of the cabin move recorded by a change, ranked from its cabins.
+
+    The stored metadata.direction is not trusted: older records label every
+    non-upgrade move, including unranked cabins, as DOWNGRADE.
+    """
+    change_type = change.get("changeType", "")
+    if change_type == "CABIN_CHANGE":
+        return cabin_direction(change.get("oldValue"), change.get("newValue"))
+    if change_type == "CLASS_CHANGE":
+        metadata = change.get("metadata") or {}
+        return cabin_direction(metadata.get("previousCabin"), metadata.get("newCabin"))
+    return None
+
+
+def _categorize_event(change: dict) -> str:
+    """Categorize a change for UI grouping."""
+    change_type = change.get("changeType", "")
+    if change_type in ("CABIN_CHANGE", "CLASS_CHANGE"):
+        direction = _cabin_move_direction(change)
+        if direction == "UPGRADE":
+            return "upgrade"
+        if direction == "DOWNGRADE":
+            return "downgrade"
+        return "other"
+
     categories = {
         "PASSENGER_ADDED": "booking",
         "PASSENGER_REMOVED": "booking",
         "CHECKED_IN": "checkin",
         "BOARDED": "boarding",
-        "CABIN_CHANGE": "upgrade",
-        "CLASS_CHANGE": "upgrade",
         "UPGRADE_CONFIRMED": "upgrade",
         "SEAT_CHANGE": "seat",
         "BAG_COUNT_CHANGE": "baggage",
@@ -483,8 +509,10 @@ def _describe_event(change: dict) -> str:
         return descriptions[change_type]
 
     if change_type == "CABIN_CHANGE":
-        direction = metadata.get("direction", "changed")
-        upgrade_type = metadata.get("upgradeType", "")
+        direction = _cabin_move_direction(change)
+        if direction is None:
+            return f"Cabin changed: {old_val} → {new_val}"
+        upgrade_type = metadata.get("upgradeType") if direction == "UPGRADE" else None
         type_str = f" ({upgrade_type})" if upgrade_type else ""
         return f"Cabin {direction.lower()}{type_str}: {old_val} → {new_val}"
 
@@ -643,7 +671,7 @@ def get_flight_timeline(
 
         event = {
             "timestamp": change.get("detectedAt"),
-            "category": _categorize_event(change_type),
+            "category": _categorize_event(change),
             "eventType": change_type,
             "description": _describe_event(change),
             "details": {
@@ -694,7 +722,7 @@ def _calculate_flight_stats(changes: list) -> dict:
             stats["checkedIn"] += 1
         elif ct == "BOARDED":
             stats["boarded"] += 1
-        elif ct in ("CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"):
+        elif _categorize_event(c) == "upgrade":
             stats["upgrades"] += 1
         elif ct == "SEAT_CHANGE":
             stats["seatChanges"] += 1
@@ -758,7 +786,7 @@ def get_activity_feed(
             "flightNumber": change.get("flightNumber"),
             "origin": change.get("origin"),
             "departureDate": change.get("departureDate"),
-            "category": _categorize_event(change.get("changeType", "")),
+            "category": _categorize_event(change),
             "eventType": change.get("changeType"),
             "description": _describe_event(change),
             "passenger": change.get("passenger"),
@@ -888,19 +916,32 @@ def get_passengers_history_badges(
     if date:
         query["departureDate"] = date
 
-    UPGRADE_TYPES = {"CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"}
     badges = {}
-    for doc in db["changes"].find(query, {"passenger.pnr": 1, "changeType": 1, "detectedAt": 1}):
+    # pnr -> [cabin before the first recorded move, cabin after the latest move]
+    cabin_moves = {}
+    projection = {
+        "passenger.pnr": 1, "changeType": 1, "detectedAt": 1,
+        "oldValue": 1, "newValue": 1,
+    }
+    for doc in db["changes"].find(query, projection).sort("detectedAt", 1):
         pnr = (doc.get("passenger") or {}).get("pnr")
         if not pnr:
             continue
         if pnr not in badges:
             badges[pnr] = {"changeCount": 0, "hasUpgrade": False, "lastChange": None}
         badges[pnr]["changeCount"] += 1
-        if doc.get("changeType") in UPGRADE_TYPES:
+        change_type = doc.get("changeType")
+        if change_type == "UPGRADE_CONFIRMED":
             badges[pnr]["hasUpgrade"] = True
+        elif change_type == "CABIN_CHANGE":
+            moves = cabin_moves.setdefault(pnr, [doc.get("oldValue"), None])
+            moves[1] = doc.get("newValue")
         detected = doc.get("detectedAt")
         if detected and (badges[pnr]["lastChange"] is None or detected > badges[pnr]["lastChange"]):
             badges[pnr]["lastChange"] = detected
+
+    for pnr, (first_cabin, latest_cabin) in cabin_moves.items():
+        if cabin_direction(first_cabin, latest_cabin) == "UPGRADE":
+            badges[pnr]["hasUpgrade"] = True
 
     return badges

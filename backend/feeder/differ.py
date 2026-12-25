@@ -15,6 +15,22 @@ def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+CABIN_RANK = {"Y": 0, "J": 1, "F": 2}
+
+
+def cabin_direction(before_cabin, after_cabin):
+    """Return UPGRADE or DOWNGRADE for a move between ranked cabins, else None.
+
+    Cabins outside CABIN_RANK cannot be ordered, so a move to or from one has
+    no direction.
+    """
+    before_rank = CABIN_RANK.get(before_cabin)
+    after_rank = CABIN_RANK.get(after_cabin)
+    if before_rank is None or after_rank is None or before_rank == after_rank:
+        return None
+    return "UPGRADE" if after_rank > before_rank else "DOWNGRADE"
+
+
 def _pax_key(passenger):
     """Create a unique key for a passenger.
 
@@ -252,14 +268,10 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
         if b.get("cabin") != a.get("cabin"):
             # Classify the upgrade type
             upgrade_type = _classify_upgrade_type(a)
-            is_upgrade = (
-                (b.get("cabin") == "Y" and a.get("cabin") in ("J", "F")) or
-                (b.get("cabin") == "J" and a.get("cabin") == "F")
-            )
-            metadata = {
-                "direction": "UPGRADE" if is_upgrade else "DOWNGRADE",
-                "upgradeCode": a.get("upgradeCode"),
-            }
+            metadata = {"upgradeCode": a.get("upgradeCode")}
+            direction = cabin_direction(b.get("cabin"), a.get("cabin"))
+            if direction:
+                metadata["direction"] = direction
             if upgrade_type:
                 metadata["upgradeType"] = upgrade_type
 

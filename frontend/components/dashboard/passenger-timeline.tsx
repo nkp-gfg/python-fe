@@ -57,6 +57,12 @@ const categoryConfig: Record<TimelineEventCategory, {
     bgColor: "bg-amber-100 dark:bg-amber-900/30",
     label: "Upgrade",
   },
+  downgrade: { 
+    icon: ArrowDown, 
+    color: "text-red-600", 
+    bgColor: "bg-red-100 dark:bg-red-900/30",
+    label: "Downgrade",
+  },
   seat: { 
     icon: Armchair, 
     color: "text-cyan-600", 
@@ -84,6 +90,16 @@ const upgradeTypeBadge: Record<string, { variant: "default" | "secondary" | "out
   OPERATIONAL: { variant: "outline", label: "Operational" },
 };
 
+// Must match CABIN_RANK in backend/feeder/differ.py.
+const CABIN_RANK: Record<string, number> = { Y: 0, J: 1, F: 2 };
+
+function cabinDirection(from?: string, to?: string): "UPGRADE" | "DOWNGRADE" | null {
+  const fromRank = from ? CABIN_RANK[from] : undefined;
+  const toRank = to ? CABIN_RANK[to] : undefined;
+  if (fromRank === undefined || toRank === undefined || fromRank === toRank) return null;
+  return toRank > fromRank ? "UPGRADE" : "DOWNGRADE";
+}
+
 function formatTimestamp(ts: string): string {
   const date = new Date(ts);
   return date.toLocaleString("en-US", {
@@ -101,9 +117,7 @@ function TimelineEventItem({ event, isFirst, isLast }: {
   isLast: boolean;
 }) {
   const config = categoryConfig[event.category] || categoryConfig.other;
-  const Icon = event.category === "upgrade" && event.upgradeInfo?.direction === "DOWNGRADE" 
-    ? ArrowDown 
-    : config.icon;
+  const Icon = config.icon;
 
   return (
     <div className="relative flex gap-4 pb-6">
@@ -163,8 +177,7 @@ function CurrentStateCard({ data }: { data: PassengerTimelineResponse }) {
   
   if (!currentState) return null;
 
-  const hasUpgrade = originalBooking.cabin && currentState.cabin && 
-    originalBooking.cabin !== currentState.cabin;
+  const cabinMove = cabinDirection(originalBooking.cabin, currentState.cabin);
   
   return (
     <Card className="mb-4">
@@ -179,9 +192,13 @@ function CurrentStateCard({ data }: { data: PassengerTimelineResponse }) {
             <span className="text-xs text-muted-foreground">Cabin</span>
             <div className="flex items-center gap-2">
               <span className="text-lg font-semibold">{currentState.cabin || "—"}</span>
-              {hasUpgrade && (
+              {cabinMove && (
                 <Badge variant="secondary" className="text-[9px]">
-                  <ArrowUp className="h-2.5 w-2.5 mr-0.5" />
+                  {cabinMove === "DOWNGRADE" ? (
+                    <ArrowDown className="h-2.5 w-2.5 mr-0.5" />
+                  ) : (
+                    <ArrowUp className="h-2.5 w-2.5 mr-0.5" />
+                  )}
                   from {originalBooking.cabin}
                 </Badge>
               )}

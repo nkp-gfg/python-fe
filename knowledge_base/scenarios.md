@@ -184,7 +184,7 @@ elif priority_code == "UPG" and upgrade_code:    return "LMU"           # Gate u
 **Change Metadata** (differ.py):
 ```python
 "CABIN_CHANGE": {
-    "direction": "UPGRADE" if (Y→J/F or J→F) else "DOWNGRADE",
+    "direction": cabin_direction(b.cabin, a.cabin),  # Y < J < F; omitted for unranked cabins
     "upgradeCode": a.get("upgradeCode"),
     "upgradeType": _classify_upgrade_type(a),
 }

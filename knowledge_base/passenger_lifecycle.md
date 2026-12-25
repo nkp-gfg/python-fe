@@ -58,7 +58,7 @@ Upgrades are detected when `cabin` changes between snapshots. The differ classif
 | `OPERATIONAL` | Operational move | `OP*` |
 | `UNKNOWN` | No matching code | — |
 
-**Direction:** `UPGRADE` (Y→J) or `DOWNGRADE` (J→Y), stored in change `metadata.direction`.
+**Direction:** `UPGRADE` (Y→J) or `DOWNGRADE` (J→Y), stored in change `metadata.direction`. Cabins are ranked Y < J < F; a move to or from any other cabin code has no direction. The changes API recomputes the direction from the old and new cabin rather than reading the stored label.
 
 **Confirmation:** When `desiredBookingClass` is cleared (passenger got their desired class), an `UPGRADE_CONFIRMED` change is emitted.
 
