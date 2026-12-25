@@ -37,6 +37,35 @@ def _safe_int(val, default=0):
         return default
 
 
+_NEGATIVE_FLAGS = {"", "N", "NO", "F", "FALSE", "0"}
+
+
+def _xml_text(val):
+    if isinstance(val, dict):
+        val = val.get("#text", "")
+    return "" if val is None else str(val).strip()
+
+
+def _baggage_route_warnings(br):
+    """Late check-in, embargo code, and short-check reason for a BaggageRoute.
+
+    Sabre sends LateCheckin as free text (``Y`` in samples) and BagEmbargo as
+    an xsd:short code. Any marker that is present but not an explicit
+    negative is kept as a warning so a bag is never shown as routing normally.
+    """
+    late_raw = _xml_text(br.get("LateCheckin"))
+    embargo_raw = _xml_text(br.get("BagEmbargo"))
+    try:
+        embargo = int(embargo_raw) if embargo_raw else 0
+    except ValueError:
+        embargo = 0 if embargo_raw.upper() in _NEGATIVE_FLAGS else 1
+    return {
+        "lateCheckin": late_raw.upper() not in _NEGATIVE_FLAGS,
+        "bagEmbargo": embargo,
+        "shortCheckinReason": _xml_text(br.get("ShortCheckinReason")),
+    }
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -298,6 +327,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
                     "origin": br.get("Origin", ""),
                     "destination": br.get("Destination", ""),
                     "segmentStatus": br.get("SegmentStatus", ""),
+                    **_baggage_route_warnings(br),
                 })
 
         passengers.append({
@@ -881,9 +911,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 "arrivalTime": br.get("ArrivalTime", ""),
                 "bookingClass": br.get("BookingClass", ""),
                 "segmentStatus": br.get("SegmentStatus", ""),
-                "lateCheckin": br.get("LateCheckin", "false") == "true",
                 "homePrintedBagTag": br.get("HomePrintedBagTag", ""),
-                "bagEmbargo": br.get("BagEmbargo", "false") == "true",
+                **_baggage_route_warnings(br),
             })
 
         # Passenger itinerary segments
