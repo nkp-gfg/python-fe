@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
+from backend.api.audit_rules import lacks_boarding_pass
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
@@ -1165,11 +1166,10 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     thru_no_seat = 0
     for px in passengers:
         has_seat = bool(px.get("seat", ""))
-        has_bp = bool(px.get("boardingPassIssued"))
         is_ci = bool(px.get("isCheckedIn") or px.get("isBoarded"))
         if not has_seat:
             no_seat += 1
-        if not has_bp and is_ci:
+        if is_ci and lacks_boarding_pass(px):
             no_bp += 1
         if not is_ci:
             no_checkin += 1

@@ -40,6 +40,25 @@ def _pax_name(p):
     return f"{p.get('lastName', '')}/{p.get('firstName', '')}".strip("/")
 
 
+def is_standby_passenger(p):
+    return (
+        p.get("isStandby") is True
+        or str(p.get("passengerType") or "").strip().upper() == "S"
+    )
+
+
+def lacks_boarding_pass(p):
+    """True when the passenger's record shows no boarding pass.
+
+    Sabre's BoardingPassFlag stays false for standby passengers even when
+    they hold a standby boarding pass, so a false flag is not evidence of a
+    missing pass for them.
+    """
+    if p.get("boardingPassIssued"):
+        return False
+    return not is_standby_passenger(p)
+
+
 # ── Individual Rule Functions ─────────────────────────────────────────────
 
 def rule_desired_upgrade_not_processed(passengers, changes):
@@ -106,7 +125,7 @@ def rule_boarded_without_boarding_pass(passengers):
     """Passengers boarded but no boarding pass issued."""
     alerts = []
     for p in passengers:
-        if p.get("isBoarded") and not p.get("boardingPassIssued"):
+        if p.get("isBoarded") and lacks_boarding_pass(p):
             alerts.append(_alert(
                 "BOARDED_WITHOUT_BP",
                 CRITICAL,
@@ -227,7 +246,7 @@ def rule_checkedin_without_boarding_pass(passengers):
     """Checked-in passengers without a boarding pass (may miss boarding)."""
     alerts = []
     for p in passengers:
-        if p.get("isCheckedIn") and not p.get("isBoarded") and not p.get("boardingPassIssued"):
+        if p.get("isCheckedIn") and not p.get("isBoarded") and lacks_boarding_pass(p):
             alerts.append(_alert(
                 "CHECKEDIN_NO_BP",
                 WARNING,
