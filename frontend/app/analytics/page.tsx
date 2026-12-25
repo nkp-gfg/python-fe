@@ -885,7 +885,7 @@ function AnalyticsDashboard({ data }: { data: NetworkAnalyticsResponse }) {
         <KpiCard icon={Plane} label="Total Flights" value={overview.totalFlights} sub={`${overview.uniqueRoutes} routes · ${overview.uniqueStations} stations`} accent="border-l-sky-400" />
         <KpiCard icon={Users} label="Total Passengers" value={overview.totalPassengers} sub={`${overview.totalSouls} souls`} accent="border-l-emerald-400" />
         <KpiCard icon={TrendingUp} label="Avg Load Factor" value={`${overview.avgLoadFactor}%`} sub={`Avg ${overview.avgPassengersPerFlight} pax/flight`} accent="border-l-amber-400" />
-        <KpiCard icon={ArrowUpRight} label="Upgrades" value={upgradeAnalytics.cabinChanges} sub={`${upgradeAnalytics.upgradesConfirmed} confirmed`} accent="border-l-violet-400" />
+        <KpiCard icon={ArrowUpRight} label="Upgrades" value={upgradeAnalytics.cabinChanges} sub={`${upgradeAnalytics.upgradesConfirmed} confirmed · ${upgradeAnalytics.downgrades} downgrades`} accent="border-l-violet-400" />
         <KpiCard icon={ArrowRightLeft} label="Total Changes" value={totalChanges} sub={`${changeDistribution.length} types`} accent="border-l-rose-400" />
         <KpiCard icon={BarChart3} label="Days Tracked" value={overview.daysTracked} sub={`${data.dateRange.from} → ${data.dateRange.to}`} accent="border-l-cyan-400" />
       </div>

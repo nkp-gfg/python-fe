@@ -449,17 +449,25 @@ def _run_network_analytics(date_from: str, date_to: str,
     upgrade_pipeline = [
         {"$match": upgrade_match},
         {"$group": {
-            "_id": "$changeType",
+            "_id": {"changeType": "$changeType", "direction": "$metadata.direction"},
             "count": {"$sum": 1},
         }},
     ]
     upgrade_result = list(db.changes.aggregate(upgrade_pipeline))
-    upgrade_analytics = {"cabinChanges": 0, "upgradesConfirmed": 0}
+    # CABIN_CHANGE covers moves in both directions; only the stored
+    # direction decides which figure a document belongs to.
+    upgrade_analytics = {"cabinChanges": 0,
+                         "downgrades": 0, "upgradesConfirmed": 0}
     for u in upgrade_result:
-        if u["_id"] == "CABIN_CHANGE":
-            upgrade_analytics["cabinChanges"] = u["count"]
-        elif u["_id"] == "UPGRADE_CONFIRMED":
-            upgrade_analytics["upgradesConfirmed"] = u["count"]
+        change_type = u["_id"].get("changeType")
+        direction = u["_id"].get("direction")
+        if change_type == "CABIN_CHANGE":
+            if direction == "UPGRADE":
+                upgrade_analytics["cabinChanges"] += u["count"]
+            elif direction == "DOWNGRADE":
+                upgrade_analytics["downgrades"] += u["count"]
+        elif change_type == "UPGRADE_CONFIRMED":
+            upgrade_analytics["upgradesConfirmed"] += u["count"]
 
     # ── 15. Booking Lead Time ─────────────────────────────────────────────
     lead_time_pipeline = [

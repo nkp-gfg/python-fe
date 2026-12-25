@@ -1610,7 +1610,9 @@ export interface OperationalRates {
 }
 
 export interface UpgradeAnalytics {
+  /** CABIN_CHANGE events whose stored direction is UPGRADE. */
   cabinChanges: number;
+  downgrades: number;
   upgradesConfirmed: number;
 }
 
