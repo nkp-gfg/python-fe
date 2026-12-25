@@ -26,7 +26,7 @@ import { fetchFlightTimeline } from "@/lib/api";
 import type { FlightTimelineEvent, FlightEventCategory, FlightTimelineResponse } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { cn, eventPassengerIdentity } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -177,6 +177,7 @@ function TimelineEventItem({ event, isLast }: {
 }) {
   const config = categoryConfig[event.category] || categoryConfig.other;
   const Icon = config.icon;
+  const passenger = eventPassengerIdentity(event);
 
   return (
     <div className="relative flex gap-3 pb-4">
@@ -203,14 +204,14 @@ function TimelineEventItem({ event, isLast }: {
         </div>
         
         <div className="flex items-center gap-2 text-xs">
-          {event.passengerName && (
+          {passenger.name && (
             <span className="text-muted-foreground truncate">
-              {event.passengerName}
+              {passenger.name}
             </span>
           )}
-          {event.pnr && (
+          {passenger.pnr && (
             <Badge variant="outline" className="text-[9px] px-1 font-mono shrink-0">
-              {event.pnr}
+              {passenger.pnr}
             </Badge>
           )}
         </div>
@@ -380,7 +381,7 @@ export function FlightTimeline({
       <div className="max-h-[500px] overflow-y-auto pr-2">
         {sortedEvents.map((event, idx) => (
           <TimelineEventItem 
-            key={`${event.timestamp}-${event.pnr}-${idx}`}
+            key={`${event.timestamp}-${event.passenger?.pnr ?? event.pnr}-${idx}`}
             event={event} 
             isLast={idx === sortedEvents.length - 1}
           />
