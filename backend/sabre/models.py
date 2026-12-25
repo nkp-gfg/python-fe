@@ -178,6 +178,18 @@ class AncillaryServiceEntry(BaseModel):
     subGroupCode: str = ""
 
 
+class PointOfSale(BaseModel):
+    """Selling office (POS/Source) that created a reservation."""
+
+    agentDutyCode: str = ""
+    agentSine: str = ""
+    airlineVendorId: str = ""
+    bookingSource: str = ""
+    pseudoCityCode: str = ""
+    homePseudoCityCode: str = ""
+    isoCountry: str = ""
+
+
 class ReservationRecord(BaseModel):
     """Single PNR/reservation."""
 
@@ -186,6 +198,13 @@ class ReservationRecord(BaseModel):
     numberOfInfants: int = 0
     createdAt: str = ""
     updatedAt: str = ""
+    bookingHeader: str = ""
+    creationAgent: str = ""
+    pnrSequence: int = 0
+    flightsRangeStart: str = ""
+    flightsRangeEnd: str = ""
+    pointOfSale: PointOfSale = Field(default_factory=PointOfSale)
+    formOfPayment: str = ""
     passengers: list[ReservationPassenger] = Field(default_factory=lambda: [])
     segments: list[ReservationSegment] = Field(default_factory=lambda: [])
     tickets: list[dict[str, str]] = Field(default_factory=lambda: [])
