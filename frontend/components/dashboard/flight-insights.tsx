@@ -233,7 +233,7 @@ export function FlightInsightsPanel({ insights, totalPassengers, onOpenInfo }: F
           <SectionHeader icon={FileCheck} title="Document Compliance (APIS)" onInfo={() => onOpenInfo?.("documentCompliance")} />
           <div className="space-y-2">
             <HBarRow label="DOCS (passport)" value={insights.documentCompliance?.DOCS?.count ?? 0} max={totalPassengers} color="bg-emerald-500" />
-            <HBarRow label="DOCV (visa)" value={insights.documentCompliance?.DOCV?.count ?? 0} max={totalPassengers} color="bg-blue-500" />
+            <HBarRow label="DOCV (docs verified)" value={insights.documentCompliance?.DOCV?.count ?? 0} max={totalPassengers} color="bg-blue-500" />
             <HBarRow label="DOCA (address)" value={insights.documentCompliance?.DOCA?.count ?? 0} max={totalPassengers} color="bg-purple-500" />
           </div>
         </CardContent></Card>

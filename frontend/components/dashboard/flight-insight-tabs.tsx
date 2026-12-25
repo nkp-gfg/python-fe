@@ -702,7 +702,7 @@ export function CommercialInsightsTab({ insights, totalPassengers, onOpenInfo }:
 export function ReadinessInsightsTab({ insights, totalPassengers, onOpenInfo }: InsightsTabProps) {
   const docRows: MetricRow[] = [
     { label: "DOCS passport", value: insights.documentCompliance.DOCS.count, total: totalPassengers, color: palette[2], valueClassName: "text-emerald-500" },
-    { label: "DOCV visa", value: insights.documentCompliance.DOCV.count, total: totalPassengers, color: palette[0], valueClassName: "text-blue-500" },
+    { label: "DOCV docs verified", value: insights.documentCompliance.DOCV.count, total: totalPassengers, color: palette[0], valueClassName: "text-blue-500" },
     { label: "DOCA address", value: insights.documentCompliance.DOCA.count, total: totalPassengers, color: palette[1], valueClassName: "text-violet-500" },
   ];
   const readinessRows: MetricRow[] = [
