@@ -564,6 +564,7 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                     "flightNumber": air.get("FlightNumber", ""),
                     "bookingClass": air.get("ClassOfService", ""),
                     "status": air.get("ActionCode", ""),
+                    "isPast": str(air.get("@isPast", "false")).strip().lower() in ("true", "1"),
                     "isCodeShare": str(air.get("@CodeShare", "false")).lower() == "true",
                     "equipmentType": air.get("EquipmentType", ""),
                     "operatingAirline": air.get("OperatingAirlineCode", ""),

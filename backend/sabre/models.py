@@ -126,6 +126,7 @@ class ReservationSegment(BaseModel):
     flightNumber: str = ""
     bookingClass: str = ""
     status: str = ""
+    isPast: bool = False
 
 
 class ReservationPassenger(BaseModel):
