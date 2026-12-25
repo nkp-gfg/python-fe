@@ -126,6 +126,9 @@ class ReservationSegment(BaseModel):
     flightNumber: str = ""
     bookingClass: str = ""
     status: str = ""
+    # Sabre's display-only flag; such segments keep an action code (often HK)
+    # but are not live bookings.
+    informational: bool = False
 
 
 class ReservationPassenger(BaseModel):

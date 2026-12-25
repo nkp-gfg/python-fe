@@ -197,15 +197,25 @@ function ReservationCard({
                       </Badge>
                     )}
                     <Badge variant="secondary" className="text-[10px]">{seg.bookingClass}</Badge>
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "text-[10px]",
-                        seg.status === "HK" ? "border-emerald-300 text-emerald-600" : ""
-                      )}
-                    >
-                      {seg.status}
-                    </Badge>
+                    {seg.informational ? (
+                      <Badge
+                        variant="outline"
+                        className="text-[10px] border-dashed text-muted-foreground"
+                        title="Informational segment (display only, not a confirmed booking)"
+                      >
+                        Informational
+                      </Badge>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-[10px]",
+                          seg.status === "HK" ? "border-emerald-300 text-emerald-600" : ""
+                        )}
+                      >
+                        {seg.status}
+                      </Badge>
+                    )}
                   </div>
                 ))}
               </div>

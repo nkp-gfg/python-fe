@@ -856,7 +856,9 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     seg_counts = {}
     if reservation_doc:
         for rv in reservation_doc.get("reservations", []):
-            segs = len(rv.get("segments", []))
+            segs = sum(
+                1 for s in rv.get("segments", []) if not s.get("informational")
+            )
             seg_counts[segs] = seg_counts.get(segs, 0) + 1
     insights["multiSegment"] = {
         "distribution": dict(sorted(seg_counts.items())),
