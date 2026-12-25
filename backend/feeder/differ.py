@@ -8,6 +8,8 @@ for storage in the `changes` collection.
 import logging
 from datetime import datetime, timezone
 
+from backend.feeder.converter import apply_automatic_on_board
+
 logger = logging.getLogger(__name__)
 
 
@@ -134,6 +136,20 @@ def diff_flight_status(before_snap, after_snap, flight_info):
             field="boarding.time",
             old_value=before_boarding.get("time"),
             new_value=after_boarding.get("time"),
+        ))
+
+    # Automatic on-board indicator (Sabre AutoOn)
+    before_auto = apply_automatic_on_board(dict(before))
+    after_auto = apply_automatic_on_board(dict(after))
+    if before_auto["automaticOnBoard"] != after_auto["automaticOnBoard"]:
+        changes.append(_make_change(
+            flight_info, "AUTO_ON_BOARD_CHANGE", before_id, after_id,
+            field="automaticOnBoard",
+            old_value=before_auto["automaticOnBoard"],
+            new_value=after_auto["automaticOnBoard"],
+            metadata={
+                "automaticBoardingInProgress": after_auto["automaticBoardingInProgress"],
+            },
         ))
 
     # Jump seat changes

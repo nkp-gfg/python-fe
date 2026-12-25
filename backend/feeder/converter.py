@@ -122,6 +122,42 @@ def _extract_free_text_remarks(itin):
     return remarks
 
 
+def _auto_on_text(value):
+    if isinstance(value, dict):
+        value = value.get("#text")
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
+def is_automatic_boarding(auto_on):
+    """Sabre AutoOn: anything other than OFF (or blank) means passengers are
+    being marked on board without a gate scan."""
+    text = _auto_on_text(auto_on)
+    return bool(text) and text.upper() != "OFF"
+
+
+def apply_automatic_on_board(doc):
+    """Ensure a flight-status doc carries automaticOnBoard / automaticBoardingInProgress.
+
+    Documents stored before these fields existed are backfilled from their
+    ``_raw`` ACS_FlightDetailRS archive.
+    """
+    if not isinstance(doc, dict):
+        return doc
+    if "automaticOnBoard" in doc:
+        auto_on = _auto_on_text(doc.get("automaticOnBoard"))
+    else:
+        raw = _strip_ns(doc.get("_raw") or {})
+        itin = (raw.get("ItineraryResponseList") or {}).get("ItineraryInfoResponse") or {}
+        if isinstance(itin, list):
+            itin = itin[0] if itin else {}
+        auto_on = _auto_on_text(itin.get("AutoOn") if isinstance(itin, dict) else None)
+    doc["automaticOnBoard"] = auto_on
+    doc["automaticBoardingInProgress"] = is_automatic_boarding(auto_on)
+    return doc
+
+
 def convert_flight_status(raw_data, airline, flight_number, origin, departure_date=""):
     """Convert ACS_FlightDetailRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -197,6 +233,8 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
             "time": itin.get("BoardingTime", ""),
             "indicator": (itin.get("BoardingTime") or {}).get("@boardingIndicator", "") if isinstance(itin.get("BoardingTime"), dict) else "",
         },
+        "automaticOnBoard": _auto_on_text(itin.get("AutoOn")),
+        "automaticBoardingInProgress": is_automatic_boarding(itin.get("AutoOn")),
         "legs": [
             {
                 "city": leg.get("City", ""),
