@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { fetchPassengerTimeline } from "@/lib/api";
 import type { TimelineEvent, TimelineEventCategory, PassengerTimelineResponse } from "@/lib/types";
+import { isSameTraveler } from "@/lib/traveler";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -23,6 +24,8 @@ import { cn } from "@/lib/utils";
 interface PassengerTimelineProps {
   flightNumber: string;
   pnr: string;
+  lastName: string;
+  firstName: string;
   origin: string;
   date: string;
 }
@@ -135,6 +138,11 @@ function TimelineEventItem({ event, isFirst, isLast }: {
         </div>
         
         <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          {event.passenger && (
+            <span className="font-medium text-foreground">
+              {event.passenger.lastName}, {event.passenger.firstName}
+            </span>
+          )}
           <span className="flex items-center gap-1">
             <Clock className="h-3 w-3" />
             {formatTimestamp(event.timestamp)}
@@ -222,24 +230,43 @@ function CurrentStateCard({ data }: { data: PassengerTimelineResponse }) {
 export function PassengerTimeline({ 
   flightNumber, 
   pnr, 
+  lastName,
+  firstName,
   origin, 
   date 
 }: PassengerTimelineProps) {
+  const hasIdentity = !!pnr && !!lastName.trim() && !!firstName.trim();
   const { data, isLoading, error } = useQuery({
-    queryKey: ["passengerTimeline", flightNumber, pnr, origin, date],
-    queryFn: () => fetchPassengerTimeline(flightNumber, pnr, origin, date),
-    enabled: !!pnr && !!flightNumber,
+    queryKey: ["passengerTimeline", flightNumber, pnr, lastName, firstName, origin, date],
+    queryFn: () => fetchPassengerTimeline(flightNumber, pnr, lastName, firstName, origin, date),
+    enabled: hasIdentity && !!flightNumber,
     retry: false, // Don't retry on 404
   });
 
+  const matchesSelection = !!data && isSameTraveler(data.passenger, pnr, lastName, firstName);
+
   // Sort events chronologically (oldest first)
-  const events = data?.events;
+  const events = matchesSelection ? data?.events : undefined;
   const sortedEvents = useMemo(() => {
     if (!events) return [];
-    return [...events].sort(
-      (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+    return events
+      .filter((event) => isSameTraveler(event.passenger, pnr, lastName, firstName))
+      .sort(
+        (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+      );
+  }, [events, pnr, lastName, firstName]);
+
+  if (!hasIdentity) {
+    return (
+      <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+        <AlertCircle className="h-8 w-8 mb-2 text-muted-foreground/50" />
+        <p className="text-sm">History needs the traveler&apos;s last and first name.</p>
+        <p className="text-xs mt-1 text-muted-foreground/70">
+          Open this traveler from the passenger list to see their history.
+        </p>
+      </div>
     );
-  }, [events]);
+  }
 
   if (isLoading) {
     return (
@@ -267,7 +294,7 @@ export function PassengerTimeline({
     );
   }
 
-  if (!data || sortedEvents.length === 0) {
+  if (!data || !matchesSelection || sortedEvents.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
         <Clock className="h-8 w-8 mb-2 text-muted-foreground/50" />
@@ -285,7 +312,7 @@ export function PassengerTimeline({
           <CardTitle className="text-sm flex items-center justify-between">
             <span>Event History</span>
             <Badge variant="secondary" className="text-[10px]">
-              {data.eventCount} event{data.eventCount > 1 ? "s" : ""}
+              {sortedEvents.length} event{sortedEvents.length > 1 ? "s" : ""}
             </Badge>
           </CardTitle>
         </CardHeader>

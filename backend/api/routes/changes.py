@@ -309,17 +309,38 @@ def restore_snapshot_version(
     }
 
 
+def _require_name(value: str, param: str) -> str:
+    name = (value or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail=f"{param} is required")
+    return name
+
+
+def _traveler_query(pnr: str, last_name: str, first_name: str) -> dict:
+    """A record locator is shared by everyone on the booking; a traveler is PNR + both names."""
+    return {
+        "passenger.pnr": pnr,
+        "passenger.lastName": last_name,
+        "passenger.firstName": first_name,
+    }
+
+
 @router.get("/{flight_number}/changes/passenger/{pnr}")
 def get_passenger_changes(
     flight_number: str,
     pnr: str,
+    last_name: str = Query(..., min_length=1, description="Passenger last name"),
+    first_name: str = Query(..., min_length=1, description="Passenger first name"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
     limit: int = Query(100, ge=1, le=1000),
 ):
-    """Get all changes for a specific passenger by PNR."""
+    """Get all changes for one traveler on a PNR."""
     validate_date(date)
+    last_name = _require_name(last_name, "last_name")
+    first_name = _require_name(first_name, "first_name")
     db = get_db()
-    query = {"flightNumber": flight_number, "passenger.pnr": pnr}
+    query = {"flightNumber": flight_number,
+             **_traveler_query(pnr, last_name, first_name)}
     if date:
         query["departureDate"] = date
 
@@ -330,7 +351,7 @@ def get_passenger_changes(
         results.append(doc)
     if not results:
         raise HTTPException(
-            status_code=404, detail="No changes found for this PNR")
+            status_code=404, detail="No changes found for this passenger")
     return results
 
 
@@ -338,21 +359,25 @@ def get_passenger_changes(
 def get_passenger_timeline(
     flight_number: str,
     pnr: str,
+    last_name: str = Query(..., min_length=1, description="Passenger last name"),
+    first_name: str = Query(..., min_length=1, description="Passenger first name"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
     origin: str = Query(None, description="Departure airport code"),
 ):
     """
-    Get a formatted timeline of all events for a passenger.
+    Get a formatted timeline of all events for one traveler on a PNR.
     
     Combines change records into a chronological timeline with event 
     categories and human-readable descriptions.
     """
     validate_date(date)
     validate_origin(origin)
+    last_name = _require_name(last_name, "last_name")
+    first_name = _require_name(first_name, "first_name")
     db = get_db()
 
-    # Get all changes for this passenger
-    query = {"flightNumber": flight_number, "passenger.pnr": pnr}
+    query = {"flightNumber": flight_number,
+             **_traveler_query(pnr, last_name, first_name)}
     if date:
         query["departureDate"] = date
     if origin:
@@ -384,11 +409,18 @@ def get_passenger_timeline(
         detected_at = change.get("detectedAt", "")
         metadata = change.get("metadata", {})
 
+        passenger = change.get("passenger") or {}
+
         event = {
             "timestamp": detected_at,
             "changeType": change_type,
             "category": _categorize_event(change_type),
             "description": _describe_event(change),
+            "passenger": {
+                "pnr": passenger.get("pnr"),
+                "lastName": passenger.get("lastName"),
+                "firstName": passenger.get("firstName"),
+            },
             "details": {
                 "field": change.get("field"),
                 "oldValue": change.get("oldValue"),
@@ -415,15 +447,19 @@ def get_passenger_timeline(
 
     if not timeline:
         raise HTTPException(
-            status_code=404, detail="No timeline events found for this PNR")
+            status_code=404, detail="No timeline events found for this passenger")
 
-    # Get current passenger state from latest snapshot
     current_state = _get_current_passenger_state(
-        db, flight_number, pnr, date, origin)
+        db, flight_number, pnr, last_name, first_name, date, origin)
 
     return {
         "flightNumber": flight_number,
         "pnr": pnr,
+        "passenger": {
+            "pnr": pnr,
+            "lastName": last_name,
+            "firstName": first_name,
+        },
         "departureDate": date,
         "origin": origin,
         "originalBooking": {
@@ -546,8 +582,9 @@ def _describe_event(change: dict) -> str:
 
 
 def _get_current_passenger_state(db, flight_number: str, pnr: str,
+                                 last_name: str, first_name: str,
                                  date: str = None, origin: str = None) -> dict:
-    """Get current passenger state from latest snapshot."""
+    """Get one traveler's current state from the latest manifest snapshot."""
     query = {
         "flightNumber": flight_number,
         "snapshotType": "passenger_list",
@@ -566,10 +603,11 @@ def _get_current_passenger_state(db, flight_number: str, pnr: str,
     if not snapshot:
         return None
 
-    # Find passenger in snapshot
     passengers = snapshot.get("data", {}).get("passengers", [])
     for pax in passengers:
-        if pax.get("pnr") == pnr:
+        if (pax.get("pnr") == pnr
+                and pax.get("lastName") == last_name
+                and pax.get("firstName") == first_name):
             return {
                 "cabin": pax.get("cabin"),
                 "bookingClass": pax.get("bookingClass"),

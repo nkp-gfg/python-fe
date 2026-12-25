@@ -211,11 +211,19 @@ export function fetchStandbyList(
 export function fetchPassengerDetail(
   flightNumber: string,
   pnr: string,
+  lastName: string,
+  firstName: string,
   origin: string,
   date: string,
   airline = "GF",
 ): Promise<PassengerDetailResponse> {
-  const params = new URLSearchParams({ origin, date, airline });
+  const params = new URLSearchParams({
+    origin,
+    date,
+    airline,
+    last_name: lastName,
+    first_name: firstName,
+  });
   return get<PassengerDetailResponse>(`/flights/${flightNumber}/passengers/${pnr}/detail?${params}`);
 }
 
@@ -251,25 +259,27 @@ export function fetchChangeSummary(
 export function fetchPassengerChanges(
   flightNumber: string,
   pnr: string,
+  lastName: string,
+  firstName: string,
   date?: string,
 ): Promise<ChangeRecord[]> {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ last_name: lastName, first_name: firstName });
   if (date) params.set("date", date);
-  const qs = params.toString() ? `?${params}` : "";
-  return get<ChangeRecord[]>(`/flights/${flightNumber}/changes/passenger/${pnr}${qs}`);
+  return get<ChangeRecord[]>(`/flights/${flightNumber}/changes/passenger/${pnr}?${params}`);
 }
 
 export function fetchPassengerTimeline(
   flightNumber: string,
   pnr: string,
+  lastName: string,
+  firstName: string,
   origin?: string,
   date?: string,
 ): Promise<PassengerTimelineResponse> {
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ last_name: lastName, first_name: firstName });
   if (origin) params.set("origin", origin);
   if (date) params.set("date", date);
-  const qs = params.toString() ? `?${params}` : "";
-  return get<PassengerTimelineResponse>(`/flights/${flightNumber}/passengers/${pnr}/timeline${qs}`);
+  return get<PassengerTimelineResponse>(`/flights/${flightNumber}/passengers/${pnr}/timeline?${params}`);
 }
 
 // --- Flight Timeline & Activity ---
