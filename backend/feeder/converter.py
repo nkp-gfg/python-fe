@@ -222,6 +222,46 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
 
 # ── Passenger List ─────────────────────────────────────────────────────────
 
+_EMPTY_VCR = {
+    "type": "",
+    "inUse": False,
+    "airlineNumber": "",
+    "couponNumber": "",
+    "serialNumber": "",
+}
+
+
+def _xsd_bool(val):
+    return str(val).strip().lower() in ("true", "1")
+
+
+def _extract_vcr_records(vcr_info):
+    """Normalize VCR_Info/VCR_Data, which Sabre may repeat per passenger."""
+    if not isinstance(vcr_info, dict):
+        return []
+    records = []
+    for rec in _ensure_list(vcr_info.get("VCR_Data")):
+        if not isinstance(rec, dict):
+            continue
+        records.append({
+            "type": rec.get("@type", "") or "",
+            "inUse": _xsd_bool(rec.get("@inUse", "false")),
+            "airlineNumber": rec.get("AirlineNumber", "") or "",
+            "couponNumber": rec.get("CouponNumber", "") or "",
+            "serialNumber": rec.get("SerialNumber", "") or "",
+        })
+    return records
+
+
+def _select_vcr_record(records):
+    """Pick the in-use ticket record (preferring one with a serial), else the first with a serial."""
+    ranked = sorted(
+        records,
+        key=lambda rec: (not rec["inUse"], not rec["serialNumber"]),
+    )
+    return ranked[0] if ranked else _EMPTY_VCR
+
+
 def convert_passenger_list(raw_data, airline, flight_number, departure_date, origin):
     """Convert GetPassengerListRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -259,7 +299,8 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
         )
         checkin_info = p.get("CheckIn_Info", {})
         boarding_info = p.get("Boarding_Info", {})
-        vcr = p.get("VCR_Info", {}).get("VCR_Data", {})
+        vcr_records = _extract_vcr_records(p.get("VCR_Info"))
+        vcr = _select_vcr_record(vcr_records)
         edit_codes = _ensure_list(
             (p.get("EditCodeList") or {}).get("EditCode", [])
         )
@@ -327,11 +368,12 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "isThru": str(p.get("ThruIndicator", "false")).lower() == "true",
             "isChild": is_child,
             "hasInfant": has_infant,
-            "vcrType": vcr.get("@type", "") if isinstance(vcr, dict) else "",
-            "ticketNumber": vcr.get("SerialNumber", "") if isinstance(vcr, dict) else "",
-            "vcrInUse": (vcr.get("@inUse", "false") == "true") if isinstance(vcr, dict) else False,
-            "vcrAirlineNumber": vcr.get("AirlineNumber", "") if isinstance(vcr, dict) else "",
-            "vcrCouponNumber": vcr.get("CouponNumber", "") if isinstance(vcr, dict) else "",
+            "vcrType": vcr["type"],
+            "ticketNumber": vcr["serialNumber"],
+            "vcrInUse": vcr["inUse"],
+            "vcrAirlineNumber": vcr["airlineNumber"],
+            "vcrCouponNumber": vcr["couponNumber"],
+            "vcrRecords": vcr_records,
             "editCodes": edit_codes,
             "groupCode": group_code,
             "isGroup": is_group,
