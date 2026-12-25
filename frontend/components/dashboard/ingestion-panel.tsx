@@ -16,7 +16,7 @@ import {
   ServerCog,
 } from "lucide-react";
 
-import { fetchJobStatus, getIngestFailureMessage, ingestBatch, ingestFlight } from "@/lib/api";
+import { fetchJobStatus, fetchOtpFlights, getIngestFailureMessage, ingestBatch, ingestFlight } from "@/lib/api";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -38,6 +38,35 @@ function getFlightDashboardHref(flight: {
   departureDate: string;
 }) {
   return `/flights/${encodeURIComponent(flight.flightNumber)}?origin=${encodeURIComponent(flight.origin)}&date=${encodeURIComponent(flight.departureDate)}`;
+}
+
+type IngestDraft = Omit<SabreIngestRequest, "flightSequenceNumber">;
+
+function normalizeFlightNumber(value: string): string {
+  return value.trim().replace(/^0+(?=\d)/, "");
+}
+
+/** Attach the OTP flight_sequence_number of the departure the operator typed in. */
+async function withFlightSequence(request: IngestDraft): Promise<SabreIngestRequest> {
+  const airline = request.airline ?? "GF";
+  const label = `${airline}${request.flightNumber} ${request.origin} ${request.departureDate}`;
+  const candidates = await fetchOtpFlights(request.departureDate);
+  const matches = candidates.filter((f) => {
+    const sabreDate = f.sabreDepartureDate ?? f.scheduledDepartureLocal?.split("T")[0] ?? f.flightDate;
+    return (
+      (f.carrierCode ?? "GF") === airline &&
+      normalizeFlightNumber(f.flightNumber) === normalizeFlightNumber(request.flightNumber) &&
+      f.origin === request.origin &&
+      sabreDate === request.departureDate
+    );
+  });
+  if (matches.length === 0) {
+    throw new Error(`${label} is not in the OTP schedule, so it has no flight sequence number to ingest against.`);
+  }
+  if (matches.length > 1) {
+    throw new Error(`${label} matches ${matches.length} OTP flights. Ingest it from the Today page instead.`);
+  }
+  return { ...request, flightSequenceNumber: matches[0].flightSequenceNumber };
 }
 
 export function IngestionPanel() {
@@ -64,7 +93,7 @@ export function IngestionPanel() {
 
   const singleMutation = useMutation({
     mutationKey: ["ingest"],
-    mutationFn: ingestFlight,
+    mutationFn: async (request: IngestDraft) => ingestFlight(await withFlightSequence(request)),
     onSuccess: (data, variables) => {
       setSingleResult(data.result);
       pushToast({
@@ -168,7 +197,7 @@ export function IngestionPanel() {
     return h >= 0 && h <= 23 && min >= 0 && min <= 59;
   })();
 
-  const buildRequest = (): SabreIngestRequest => ({
+  const buildRequest = (): IngestDraft => ({
     airline: formData.airline,
     flightNumber: formData.flightNumber,
     origin: formData.origin.toUpperCase(),
@@ -181,8 +210,19 @@ export function IngestionPanel() {
     singleMutation.mutate(buildRequest());
   };
 
-  const handleAddToBatch = () => {
-    setBatchQueue((prev) => [...prev, buildRequest()]);
+  const handleAddToBatch = async () => {
+    let request: SabreIngestRequest;
+    try {
+      request = await withFlightSequence(buildRequest());
+    } catch (error) {
+      pushToast({
+        variant: "error",
+        title: "Cannot add flight to batch",
+        description: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+    setBatchQueue((prev) => [...prev, request]);
     setFormData((prev) => ({
       ...prev,
       flightNumber: "",

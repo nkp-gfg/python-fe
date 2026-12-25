@@ -284,6 +284,14 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
     if (!confirmFlight) return;
     const flight = confirmFlight;
     setConfirmFlight(null);
+    if (flight.flightSequenceNumber == null) {
+      pushToast({
+        variant: "error",
+        title: `${flight.airline ?? "GF"}${flight.flightNumber} cannot be re-ingested`,
+        description: "This flight has no OTP flight sequence number. Ingest it from the Today page instead.",
+      });
+      return;
+    }
     const key = `${flight.flightNumber}-${flight.origin}-${flight.departureDate}`;
     setIngestingFlight(key);
     ingestMutation.mutate({
@@ -292,6 +300,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
       origin: flight.origin,
       departureDate: flight.departureDate,
       departureDateTime: toIsoDateTime(flight.schedule?.scheduledDeparture, flight.departureDate),
+      flightSequenceNumber: flight.flightSequenceNumber,
     });
   }
 
