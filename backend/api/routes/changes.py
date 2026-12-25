@@ -465,6 +465,19 @@ def _categorize_event(change_type: str) -> str:
     return categories.get(change_type, "other")
 
 
+def _passenger_label(passenger) -> str:
+    """Format a change's passenger as 'LAST, FIRST (PNR)', or '' if unknown."""
+    if not isinstance(passenger, dict):
+        return ""
+    name = ", ".join(
+        str(part) for part in (passenger.get("lastName"), passenger.get("firstName")) if part
+    )
+    pnr = passenger.get("pnr")
+    if name and pnr:
+        return f"{name} ({pnr})"
+    return name or (str(pnr) if pnr else "")
+
+
 def _describe_event(change: dict) -> str:
     """Generate human-readable description of a change."""
     change_type = change.get("changeType", "")
@@ -473,14 +486,15 @@ def _describe_event(change: dict) -> str:
     metadata = change.get("metadata", {})
 
     descriptions = {
-        "PASSENGER_ADDED": "Passenger added to manifest",
-        "PASSENGER_REMOVED": "Passenger removed from manifest",
-        "CHECKED_IN": "Passenger checked in",
-        "BOARDED": "Passenger boarded aircraft",
+        "PASSENGER_ADDED": "added to manifest",
+        "PASSENGER_REMOVED": "removed from manifest",
+        "CHECKED_IN": "checked in",
+        "BOARDED": "boarded aircraft",
     }
 
     if change_type in descriptions:
-        return descriptions[change_type]
+        who = _passenger_label(change.get("passenger")) or "Passenger"
+        return f"{who} {descriptions[change_type]}"
 
     if change_type == "CABIN_CHANGE":
         direction = metadata.get("direction", "changed")

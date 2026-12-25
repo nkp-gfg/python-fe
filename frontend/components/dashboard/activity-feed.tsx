@@ -26,7 +26,7 @@ import { fetchActivityFeed } from "@/lib/api";
 import type { ActivityFeedEvent, FlightEventCategory } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { cn, eventPassengerIdentity } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 
@@ -165,6 +165,7 @@ function formatTimeAgo(ts: string): string {
 function ActivityItem({ event }: { event: ActivityFeedEvent }) {
   const config = categoryConfig[event.category] || categoryConfig.other;
   const Icon = config.icon;
+  const passenger = eventPassengerIdentity(event);
 
   return (
     <div className="flex gap-3 py-3 border-b last:border-0">
@@ -194,14 +195,14 @@ function ActivityItem({ event }: { event: ActivityFeedEvent }) {
             {event.flightNumber}
             <ExternalLink className="h-2.5 w-2.5" />
           </Link>
-          {event.passengerName && (
+          {passenger.name && (
             <span className="text-xs text-muted-foreground truncate max-w-[150px]">
-              {event.passengerName}
+              {passenger.name}
             </span>
           )}
-          {event.pnr && (
+          {passenger.pnr && (
             <Badge variant="outline" className="text-[9px] px-1 font-mono">
-              {event.pnr}
+              {passenger.pnr}
             </Badge>
           )}
         </div>
@@ -277,7 +278,7 @@ export function ActivityFeed({
       <CardContent className="max-h-[600px] overflow-y-auto">
         {data.events.map((event, idx) => (
           <ActivityItem 
-            key={`${event.timestamp}-${event.flightNumber}-${event.pnr}-${idx}`}
+            key={`${event.timestamp}-${event.flightNumber}-${event.passenger?.pnr ?? event.pnr}-${idx}`}
             event={event} 
           />
         ))}
