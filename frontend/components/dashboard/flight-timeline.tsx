@@ -101,6 +101,12 @@ const categoryConfig: Record<FlightEventCategory, {
     bgColor: "bg-indigo-100 dark:bg-indigo-900/30",
     label: "Gate",
   },
+  flight: { 
+    icon: Plane, 
+    color: "text-slate-600", 
+    bgColor: "bg-slate-100 dark:bg-slate-900/30",
+    label: "Flight Ops",
+  },
   flight_ops: { 
     icon: Plane, 
     color: "text-slate-600", 
@@ -151,6 +157,17 @@ const categoryConfig: Record<FlightEventCategory, {
   },
 };
 
+// The timeline API can return categories this map does not know yet.
+function getCategoryConfig(category: string) {
+  if (Object.hasOwn(categoryConfig, category)) {
+    return categoryConfig[category as FlightEventCategory];
+  }
+  return {
+    ...categoryConfig.other,
+    label: category || categoryConfig.other.label,
+  };
+}
+
 function formatTimestamp(ts: string): string {
   const date = new Date(ts);
   return date.toLocaleString("en-US", {
@@ -175,7 +192,7 @@ function TimelineEventItem({ event, isLast }: {
   event: FlightTimelineEvent; 
   isLast: boolean;
 }) {
-  const config = categoryConfig[event.category] || categoryConfig.other;
+  const config = getCategoryConfig(event.category);
   const Icon = config.icon;
 
   return (
@@ -360,7 +377,7 @@ export function FlightTimeline({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             {availableCategories.map(cat => {
-              const config = categoryConfig[cat];
+              const config = getCategoryConfig(cat);
               return (
                 <DropdownMenuCheckboxItem
                   key={cat}

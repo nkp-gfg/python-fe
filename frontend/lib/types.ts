@@ -1072,6 +1072,7 @@ export type FlightEventCategory =
   | "baggage"
   | "security"
   | "gate"
+  | "flight"
   | "flight_ops"
   | "standby"
   | "loyalty"
