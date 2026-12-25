@@ -227,13 +227,56 @@ export function fetchChanges(
   date?: string,
   changeType?: string,
   limit = 100,
+  offset = 0,
+  order: "asc" | "desc" = "desc",
 ): Promise<ChangeRecord[]> {
   const params = new URLSearchParams();
   if (origin) params.set("origin", origin);
   if (date) params.set("date", date);
   if (changeType) params.set("change_type", changeType);
   params.set("limit", String(limit));
+  if (offset) params.set("offset", String(offset));
+  if (order !== "desc") params.set("order", order);
   return get<ChangeRecord[]>(`/flights/${flightNumber}/changes?${params}`);
+}
+
+// Matches the `limit` maximum on GET /flights/{flight}/changes.
+const CHANGES_PAGE_SIZE = 1000;
+
+/**
+ * Load every change for a flight, newest first, by paging until the server
+ * returns a short page. Pages are read oldest first so changes recorded while
+ * paging land after the current offset instead of shifting rows across pages.
+ */
+export async function fetchAllChanges(
+  flightNumber: string,
+  origin?: string,
+  date?: string,
+  changeType?: string,
+): Promise<ChangeRecord[]> {
+  const all: ChangeRecord[] = [];
+  for (;;) {
+    let page: ChangeRecord[];
+    try {
+      page = await fetchChanges(
+        flightNumber,
+        origin,
+        date,
+        changeType,
+        CHANGES_PAGE_SIZE,
+        all.length,
+        "asc",
+      );
+    } catch (err) {
+      if (all.length === 0 && err instanceof Error && err.message === "No changes found") {
+        return [];
+      }
+      throw err;
+    }
+    all.push(...page);
+    if (page.length < CHANGES_PAGE_SIZE) break;
+  }
+  return all.reverse();
 }
 
 export function fetchChangeSummary(

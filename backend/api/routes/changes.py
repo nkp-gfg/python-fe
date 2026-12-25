@@ -105,8 +105,12 @@ def get_changes(
     change_type: str = Query(
         None, description="Filter by change type (e.g. BOARDED, CHECKED_IN)"),
     limit: int = Query(100, ge=1, le=1000),
+    offset: int = Query(0, ge=0, description="Number of changes to skip"),
+    order: str = Query(
+        "desc", pattern="^(asc|desc)$",
+        description="desc for newest first, asc for oldest first"),
 ):
-    """Get detected changes for a flight, newest first."""
+    """Get detected changes for a flight, newest first unless order=asc."""
     validate_date(date)
     validate_origin(origin)
     db = get_db()
@@ -118,12 +122,19 @@ def get_changes(
     if change_type:
         query["changeType"] = change_type
 
-    cursor = db["changes"].find(query).sort("detectedAt", -1).limit(limit)
+    direction = 1 if order == "asc" else -1
+    # _id breaks detectedAt ties so offset pages neither overlap nor skip rows.
+    cursor = (
+        db["changes"].find(query)
+        .sort([("detectedAt", direction), ("_id", direction)])
+        .skip(offset)
+        .limit(limit)
+    )
     results = []
     for doc in cursor:
         doc.pop("_id", None)
         results.append(doc)
-    if not results:
+    if not results and offset == 0:
         raise HTTPException(status_code=404, detail="No changes found")
     return results
 

@@ -11,7 +11,7 @@ import {
   Clock,
 } from "lucide-react";
 import { format } from "date-fns";
-import { fetchChanges, fetchChangeSummary } from "@/lib/api";
+import { fetchAllChanges, fetchChangeSummary } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 
@@ -54,9 +54,9 @@ export function ChangeTimeline({ flightNumber, origin, date }: ChangeTimelinePro
   const [typeFilter, setTypeFilter] = useState<string>("all");
 
   const { data: changes, isLoading } = useQuery({
-    queryKey: ["changes", flightNumber, origin, date, typeFilter === "all" ? undefined : typeFilter],
+    queryKey: ["changes", flightNumber, origin, date, typeFilter === "all" ? undefined : typeFilter, "all-pages"],
     queryFn: () =>
-      fetchChanges(
+      fetchAllChanges(
         flightNumber,
         origin,
         date,
@@ -75,6 +75,19 @@ export function ChangeTimeline({ flightNumber, origin, date }: ChangeTimelinePro
       .sort((a, b) => b[1] - a[1])
       .map(([type, count]) => ({ type, count }));
   }, [summary]);
+
+  const loadedCount = changes?.length ?? 0;
+
+  // The active chip describes the rows on screen, so it may only print the
+  // summary count as its own when every counted change has been loaded.
+  function chipLabel(filter: string, label: string, counted: number): string {
+    if (filter !== typeFilter || loadedCount >= counted) {
+      return `${label} ${filter === typeFilter ? loadedCount : counted}`;
+    }
+    return filter === "all"
+      ? `Showing ${loadedCount} of ${counted}`
+      : `${label} ${loadedCount} of ${counted}`;
+  }
 
   if (isLoading) {
     return (
@@ -98,7 +111,7 @@ export function ChangeTimeline({ flightNumber, origin, date }: ChangeTimelinePro
               : "bg-muted/50 text-muted-foreground border-transparent hover:border-muted-foreground/20"
           )}
         >
-          All {summary?.totalChanges ?? 0}
+          {chipLabel("all", "All", summary?.totalChanges ?? 0)}
         </button>
         {changeTypes.map(({ type, count }) => (
           <button
@@ -111,7 +124,7 @@ export function ChangeTimeline({ flightNumber, origin, date }: ChangeTimelinePro
                 : "bg-muted/50 text-muted-foreground border-transparent hover:border-muted-foreground/20"
             )}
           >
-            {formatChangeType(type)} {count}
+            {chipLabel(type, formatChangeType(type), count)}
           </button>
         ))}
       </div>
