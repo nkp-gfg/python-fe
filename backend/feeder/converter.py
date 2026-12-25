@@ -122,6 +122,24 @@ def _extract_free_text_remarks(itin):
     return remarks
 
 
+def _leg_text(val):
+    if isinstance(val, dict):
+        val = val.get("#text", "")
+    if val is None:
+        return ""
+    return str(val).strip()
+
+
+def _convert_leg(leg):
+    """Map an ACS LegInfo element (ACS_FlightDetailRQRS v3 LegInfo.ACS)."""
+    return {
+        "city": _leg_text(leg.get("LegCity")),
+        "controllingCity": bool(_leg_text(leg.get("ControllingCityInd"))),
+        "status": _leg_text(leg.get("LegStatus")),
+        "legApp": _leg_text(leg.get("LegApp")).upper(),
+    }
+
+
 def convert_flight_status(raw_data, airline, flight_number, origin, departure_date=""):
     """Convert ACS_FlightDetailRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -197,14 +215,7 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
             "time": itin.get("BoardingTime", ""),
             "indicator": (itin.get("BoardingTime") or {}).get("@boardingIndicator", "") if isinstance(itin.get("BoardingTime"), dict) else "",
         },
-        "legs": [
-            {
-                "city": leg.get("City", ""),
-                "controllingCity": leg.get("@controllingCity", "") == "true",
-                "status": leg.get("LegStatus", ""),
-            }
-            for leg in legs
-        ],
+        "legs": [_convert_leg(leg) for leg in legs if isinstance(leg, dict)],
         "passengerCounts": pax_counts,
         "jumpSeat": {
             "cockpit": _safe_int(jump.get("Cockpit")),
