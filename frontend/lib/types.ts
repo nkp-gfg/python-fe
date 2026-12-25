@@ -47,6 +47,8 @@ export interface FlightListItem {
   schedule: Schedule;
   passengerCounts: Record<string, ClassCounts>;
   jumpSeat: JumpSeat;
+  automaticOnBoard?: string;
+  automaticBoardingInProgress?: boolean;
   passengerSummary?: {
     totalPassengers: number;
     adultCount: number;
@@ -61,6 +63,10 @@ export interface FlightListItem {
     soulsOnBoard: number;
     economySouls: number;
     businessSouls: number;
+    /** Sabre AutoOn text ("" when not sent) */
+    automaticOnBoard: string;
+    /** Sabre is marking passengers boarded without a gate scan */
+    automaticBoardingInProgress: boolean;
   };
   flightPhase?: FlightPhase;
   publishedSchedule?: PublishedScheduleSummary | null;
@@ -165,6 +171,10 @@ export interface OverviewSummary {
   economySouls: number;
   businessSouls: number;
   trackedChanges: number;
+  /** Sabre AutoOn text ("" when not sent) */
+  automaticOnBoard: string;
+  /** Sabre is marking passengers boarded without a gate scan */
+  automaticBoardingInProgress: boolean;
 }
 
 export interface DataIntegrity {
@@ -821,6 +831,8 @@ export interface FlightStatusRecord {
   gate: string;
   terminal: string;
   boarding: { time: string; indicator: string };
+  automaticOnBoard: string;
+  automaticBoardingInProgress: boolean;
   legs: { city: string; controllingCity: boolean; status: string }[];
   passengerCounts: Record<string, ClassCounts>;
   jumpSeat: JumpSeat;

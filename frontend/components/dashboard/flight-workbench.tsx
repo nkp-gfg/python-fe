@@ -1094,6 +1094,15 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                           <span className="font-bold text-emerald-700 dark:text-emerald-300">{dashboard.overview?.soulsOnBoard ?? 0}</span>
                           <span className="text-emerald-600 dark:text-emerald-400">Passengers on Board</span>
                         </button>
+                        {dashboard.overview?.automaticBoardingInProgress && (
+                          <span
+                            className="flex items-center gap-1 shrink-0 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-md border border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 font-semibold"
+                            title={`Sabre automatic on-board is ${dashboard.overview.automaticOnBoard} — passengers can be marked boarded without a gate scan`}
+                          >
+                            <AlertTriangle className="h-3.5 w-3.5" />
+                            Auto-boarding {dashboard.overview.automaticOnBoard}
+                          </span>
+                        )}
                         <button
                           className="flex items-center gap-1.5 hover:bg-muted/50 rounded px-1 py-0.5 transition-colors cursor-pointer"
                           title="Souls on Manifest — all passengers + infants on the manifest"
