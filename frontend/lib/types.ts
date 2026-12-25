@@ -1624,7 +1624,7 @@ export interface BookingLeadTime {
 
 export interface NetworkAnalyticsResponse {
   dateRange: { from: string; to: string };
-  filters: { origin: string | null; cabin: string | null; flightNumber: string | null };
+  filters: { origin: string | null; cabin: string | null; flightNumber: string | null; destination: string | null };
   overview: NetworkAnalyticsOverview;
   routePerformance: RoutePerformance[];
   bookingClassDistribution: BookingClassItem[];
