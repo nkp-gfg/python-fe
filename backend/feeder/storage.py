@@ -225,11 +225,15 @@ def _next_sequence(flight_number, origin, departure_date, snapshot_type):
 
 
 def store_snapshot(request_id, airline, flight_number, origin, departure_date,
-                   snapshot_type, data):
+                   snapshot_type, data, passenger_genders=None):
     """
     Store a normalized snapshot.
     Returns (snapshotId, checksum, is_duplicate).
     is_duplicate is True if the checksum matches the previous snapshot.
+
+    passenger_genders, when given, is the reservation gender on file at
+    capture time. It is kept outside `data` so it does not affect the
+    checksum or change detection.
     """
     snapshot_id = _new_id()
     checksum = _compute_checksum(data)
@@ -248,6 +252,8 @@ def store_snapshot(request_id, airline, flight_number, origin, departure_date,
         "checksum": checksum,
         "data": data,
     }
+    if passenger_genders is not None:
+        doc["passengerGenders"] = passenger_genders
     get_db()["snapshots"].insert_one(doc)
 
     # Check if previous snapshot had the same checksum
@@ -270,6 +276,19 @@ def store_snapshot(request_id, airline, flight_number, origin, departure_date,
                 snapshot_id[:8], snapshot_type, seq, checksum[:12],
                 " [DUPLICATE]" if is_duplicate else "")
     return snapshot_id, checksum, is_duplicate
+
+
+def get_latest_snapshot(flight_number, origin, departure_date, snapshot_type):
+    """Get the most recent snapshot of a type for this flight, or None."""
+    return get_db()["snapshots"].find_one(
+        {
+            "flightNumber": flight_number,
+            "origin": origin,
+            "departureDate": departure_date,
+            "snapshotType": snapshot_type,
+        },
+        sort=[("sequenceNumber", DESCENDING)],
+    )
 
 
 def get_previous_snapshot(flight_number, origin, departure_date, snapshot_type):

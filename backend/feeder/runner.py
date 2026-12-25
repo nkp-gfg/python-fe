@@ -230,6 +230,26 @@ def _lookup_flight_sequence_number(flight_number, origin, departure_date):
     return None
 
 
+def _resolve_passenger_genders(flight_number, origin, departure_date):
+    """Return the reservation genders on file right now, keyed by PNR + last name."""
+    res_snap = storage.get_latest_snapshot(
+        flight_number, origin, departure_date, "reservations")
+    genders = []
+    if not res_snap:
+        return genders
+    for res in (res_snap.get("data") or {}).get("reservations", []):
+        pnr = res.get("pnr", "")
+        for pax in res.get("passengers", []):
+            gender = pax.get("gender", "")
+            if gender and pnr:
+                genders.append({
+                    "pnr": pnr,
+                    "lastName": pax.get("lastName", "").upper(),
+                    "gender": gender,
+                })
+    return genders
+
+
 def _process_api_call(api_type, snapshot_type, flight_info,
                       raw_data, raw_xml, meta, converter_fn, converter_args,
                       flight_sequence_number=None):
@@ -260,6 +280,9 @@ def _process_api_call(api_type, snapshot_type, flight_info,
 
     # Layer 2: Convert and store snapshot
     converted = converter_fn(*converter_args)
+    passenger_genders = None
+    if snapshot_type == "passenger_list":
+        passenger_genders = _resolve_passenger_genders(fn, origin, dep_date)
     snapshot_id, checksum, is_dup = storage.store_snapshot(
         request_id=request_id,
         airline=airline,
@@ -268,6 +291,7 @@ def _process_api_call(api_type, snapshot_type, flight_info,
         departure_date=dep_date,
         snapshot_type=snapshot_type,
         data=converted,
+        passenger_genders=passenger_genders,
     )
 
     # Also store in legacy collections for backward compatibility
@@ -434,7 +458,31 @@ def run_feeder(flights, progress_callback=None):
                     "error": str(e),
                 }
 
-            # 2. Passenger List — 4 sequential calls with different display codes
+            # 2. Reservations — fetched before the passenger list so the
+            #    snapshot records the genders on file in this same run.
+            try:
+                raw, xml, meta = client.get_reservations(
+                    airline, fn, origin, dep_dt)
+                details = _process_api_call(
+                    "Reservations", "reservations", flight_info,
+                    raw, xml, meta,
+                    convert_reservations, (raw, airline, fn, origin, dep_date),
+                    flight_sequence_number=flight_seq,
+                )
+                flight_result["apis"]["reservations"] = {
+                    "status": "success",
+                    **details,
+                }
+            except SabreError as e:
+                logger.error("reservations_failed",
+                             flight=f"{airline}{fn}", error=str(e))
+                flight_result["success"] = False
+                flight_result["apis"]["reservations"] = {
+                    "status": "error",
+                    "error": str(e),
+                }
+
+            # 3. Passenger List — 4 sequential calls with different display codes
             #    SEQ 3: RV,XRV (Booked)  SEQ 4: BP,BT (Checked-in/Boarded)
             #    SEQ 5: NS,OFL (No-show/Offloaded)  SEQ 6: AE (catch-all)
             pax_calls = [
@@ -517,29 +565,6 @@ def run_feeder(flights, progress_callback=None):
                     "status": "error",
                     "error": "All 4 passenger list calls failed",
                     "calls": pax_call_statuses,
-                }
-
-            # 3. Reservations
-            try:
-                raw, xml, meta = client.get_reservations(
-                    airline, fn, origin, dep_dt)
-                details = _process_api_call(
-                    "Reservations", "reservations", flight_info,
-                    raw, xml, meta,
-                    convert_reservations, (raw, airline, fn, origin, dep_date),
-                    flight_sequence_number=flight_seq,
-                )
-                flight_result["apis"]["reservations"] = {
-                    "status": "success",
-                    **details,
-                }
-            except SabreError as e:
-                logger.error("reservations_failed",
-                             flight=f"{airline}{fn}", error=str(e))
-                flight_result["success"] = False
-                flight_result["apis"]["reservations"] = {
-                    "status": "error",
-                    "error": str(e),
                 }
 
             # 4. Trip Reports (MLX + MLC for offloaded / no-show detection)
