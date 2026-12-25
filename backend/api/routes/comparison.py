@@ -6,6 +6,7 @@ Provides both synchronous (small) and async (Celery) comparison modes.
 import uuid
 import logging
 
+import psycopg2
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -40,7 +41,14 @@ async def compare_flights_sync(
     fn_list = [f.strip() for f in flight_numbers.split(",")
                ] if flight_numbers else None
 
-    result = await run_in_threadpool(compare_flights_for_date, date, fn_list)
+    try:
+        result = await run_in_threadpool(compare_flights_for_date, date, fn_list)
+    except psycopg2.Error as exc:
+        logger.exception("OTP query failed during flight comparison for %s", date)
+        raise HTTPException(
+            status_code=503,
+            detail="PostgreSQL (OTP) lookup failed — comparison could not be completed, please retry",
+        ) from exc
     return result
 
 

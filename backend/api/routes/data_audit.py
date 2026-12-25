@@ -9,8 +9,10 @@ import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 
+import psycopg2
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
+from pymongo.errors import PyMongoError
 
 from backend.api.database import get_db
 from backend.api.postgres import query_all
@@ -141,31 +143,39 @@ def _fetch_pg(flight_number: str, flight_date: str | None,
 
     try:
         rows = query_all(sql, tuple(params))
-        return rows[0] if rows else None
-    except Exception:
+    except psycopg2.Error as exc:
         logger.exception("PostgreSQL query failed for %s", flight_number)
-        return None
+        raise _store_unavailable("PostgreSQL (OTP)") from exc
+    return rows[0] if rows else None
+
+
+def _store_unavailable(store: str) -> HTTPException:
+    # A failed lookup must never be reported as "not found": the audit would
+    # present the other store's values as the only source of truth.
+    return HTTPException(
+        status_code=503,
+        detail=f"{store} lookup failed — audit could not be completed, please retry",
+    )
 
 
 def _fetch_mongo(flight_number: str, flight_date: str | None,
                  origin: str | None) -> dict | None:
     """Fetch flight_status doc from MongoDB."""
-    try:
-        db = get_db()
-        query: dict = {"flightNumber": flight_number}
-        if origin:
-            query["origin"] = origin
-        if flight_date:
-            query["departureDate"] = flight_date
+    query: dict = {"flightNumber": flight_number}
+    if origin:
+        query["origin"] = origin
+    if flight_date:
+        query["departureDate"] = flight_date
 
-        doc = db["flight_status"].find_one(
+    try:
+        doc = get_db()["flight_status"].find_one(
             query, sort=[("_ingestTimestamp", -1)])
-        if doc:
-            doc.pop("_id", None)
-        return doc
-    except Exception:
+    except PyMongoError as exc:
         logger.exception("MongoDB query failed for %s", flight_number)
-        return None
+        raise _store_unavailable("MongoDB (Sabre)") from exc
+    if doc:
+        doc.pop("_id", None)
+    return doc
 
 
 # Field mapping: (label, pg_key_extractor, mongo_key_extractor)
@@ -307,23 +317,22 @@ def _parse_pg_pax_counts(counts) -> dict:
 def _fetch_mongo_pax(flight_number: str, flight_date: str | None,
                      origin: str | None) -> dict | None:
     """Fetch passenger_list doc from MongoDB."""
-    try:
-        db = get_db()
-        query: dict = {"flightNumber": flight_number}
-        if origin:
-            query["origin"] = origin
-        if flight_date:
-            query["departureDate"] = flight_date
+    query: dict = {"flightNumber": flight_number}
+    if origin:
+        query["origin"] = origin
+    if flight_date:
+        query["departureDate"] = flight_date
 
-        doc = db["passenger_list"].find_one(
+    try:
+        doc = get_db()["passenger_list"].find_one(
             query, sort=[("fetchedAt", -1)])
-        if doc:
-            doc.pop("_id", None)
-        return doc
-    except Exception:
+    except PyMongoError as exc:
         logger.exception(
             "MongoDB passenger_list query failed for %s", flight_number)
-        return None
+        raise _store_unavailable("MongoDB (Sabre)") from exc
+    if doc:
+        doc.pop("_id", None)
+    return doc
 
 
 def _aggregate_mongo_pax(doc: dict) -> dict:

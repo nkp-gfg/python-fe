@@ -45,17 +45,32 @@ def query_all(sql: str, params: tuple | None = None) -> list[dict]:
             with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                 cur.execute(sql, params)
                 rows = cur.fetchall()
-            return [dict(r) for r in rows]
         except psycopg2.OperationalError as exc:
             logger.warning("Connection lost during query: %s – retrying", exc)
             last_err = exc
             pool.putconn(conn, close=True)
             _close_pool_quiet()
             continue
-        finally:
-            if last_err is None:
-                pool.putconn(conn)
+        except Exception:
+            _release(pool, conn)
+            raise
+        _release(pool, conn)
+        return [dict(r) for r in rows]
     raise last_err  # type: ignore[misc]
+
+
+def _release(pool: psycopg2.pool.ThreadedConnectionPool, conn) -> None:
+    """Return a connection to the pool outside of any transaction.
+
+    A failed statement leaves the connection in an aborted transaction; handing
+    it back as-is would make every later query on it fail too.
+    """
+    try:
+        conn.rollback()
+    except psycopg2.Error:
+        pool.putconn(conn, close=True)
+        return
+    pool.putconn(conn)
 
 
 def _close_pool_quiet():
