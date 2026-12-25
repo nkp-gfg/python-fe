@@ -1010,6 +1010,7 @@ export type TimelineEventCategory =
   | "checkin" 
   | "boarding" 
   | "upgrade" 
+  | "downgrade" 
   | "seat" 
   | "baggage" 
   | "other";
