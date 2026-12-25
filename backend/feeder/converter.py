@@ -50,6 +50,20 @@ def _combine_datetime(date_val, time_val):
     return ""
 
 
+def _xsd_bool(val):
+    """Parse an xsd:boolean value; return None when absent or not a boolean."""
+    if isinstance(val, bool):
+        return val
+    if val is None:
+        return None
+    text = str(val).strip().lower()
+    if text in ("true", "1"):
+        return True
+    if text in ("false", "0"):
+        return False
+    return None
+
+
 def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -926,11 +940,20 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 (seg.get("AEDetailsList") or {}).get("AEDetails", [])
             ):
                 price = ae.get("PriceDetails", {})
+                emd_ticket = ae.get("EMDTicketNumber")
+                if isinstance(emd_ticket, dict):
+                    emd_number = emd_ticket.get("#text", "") or ""
+                    emd_coupon = emd_ticket.get("@couponNumber", "") or ""
+                else:
+                    emd_number = str(emd_ticket) if emd_ticket else ""
+                    emd_coupon = ""
                 ae_details.append({
                     "itemId": ae.get("ItemID", ""),
                     "groupCode": ae.get("ATPCOGroupCode", ""),
                     "statusCode": ae.get("StatusCode", ""),
-                    "usedEMD": ae.get("UsedEMD", ""),
+                    "usedEMD": _xsd_bool(ae.get("UsedEMD")),
+                    "emdTicketNumber": emd_number.strip(),
+                    "emdCouponNumber": str(emd_coupon).strip(),
                     "quantity": _safe_int(ae.get("Quantity")),
                     "price": price.get("Amount", "") if isinstance(price, dict) else "",
                     "currency": price.get("Currency", "") if isinstance(price, dict) else "",

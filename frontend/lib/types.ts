@@ -630,7 +630,10 @@ export interface AeDetail {
   itemId: string;
   groupCode: string;
   statusCode: string;
-  usedEMD: string;
+  /** Sabre UsedEMD: whether the EMD is already in use; null when not sent. */
+  usedEMD: boolean | null;
+  emdTicketNumber: string;
+  emdCouponNumber: string;
   quantity: number;
   price: string;
   currency: string;

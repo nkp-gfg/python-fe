@@ -294,16 +294,28 @@ function TimaticSection({ entries }: { entries: TimaticEntry[] }) {
   );
 }
 
+function emdInUseLabel(value: unknown): "yes" | "no" | "—" {
+  if (value === true) return "yes";
+  if (value === false) return "no";
+  if (typeof value === "string") {
+    const v = value.trim().toLowerCase();
+    if (v === "true" || v === "1") return "yes";
+    if (v === "false" || v === "0") return "no";
+  }
+  return "—";
+}
+
 function AncillarySection({ segments }: { segments: ItinerarySegment[] }) {
   const allAe = useMemo(
     () => segments.flatMap((s) => s.aeDetails.map((ae) => ({ ...ae, flight: `${s.airline}${s.flight}` }))),
     [segments]
   );
-  const { sortKey, sortDir, toggle } = useSortable<"flight" | "groupCode" | "statusCode" | "quantity" | "price" | "usedEMD">("flight");
+  const { sortKey, sortDir, toggle } = useSortable<"flight" | "groupCode" | "statusCode" | "quantity" | "price" | "usedEMD" | "emdTicketNumber">("flight");
   const sorted = useMemo(
     () => sortBy(allAe, sortKey, sortDir, (ae, k) => {
       if (k === "quantity") return Number(ae.quantity) || 0;
       if (k === "price") return Number(ae.price) || 0;
+      if (k === "usedEMD") return emdInUseLabel(ae.usedEMD);
       return String((ae as Record<string, unknown>)[k] ?? "");
     }),
     [allAe, sortKey, sortDir]
@@ -326,7 +338,8 @@ function AncillarySection({ segments }: { segments: ItinerarySegment[] }) {
               <TableHead><SortHeader label="Status" field="statusCode" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Qty" field="quantity" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Price" field="price" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
-              <TableHead><SortHeader label="EMD" field="usedEMD" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
+              <TableHead><SortHeader label="EMD Number" field="emdTicketNumber" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
+              <TableHead><SortHeader label="EMD In Use" field="usedEMD" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -337,7 +350,8 @@ function AncillarySection({ segments }: { segments: ItinerarySegment[] }) {
                 <TableCell><Badge variant="secondary" className="text-[10px]">{ae.statusCode}</Badge></TableCell>
                 <TableCell className="text-xs">{ae.quantity}</TableCell>
                 <TableCell className="text-xs">{ae.price} {ae.currency}</TableCell>
-                <TableCell className="font-mono text-[10px]">{ae.usedEMD || "—"}</TableCell>
+                <TableCell className="font-mono text-[10px]">{ae.emdTicketNumber || "—"}</TableCell>
+                <TableCell className="text-xs">{emdInUseLabel(ae.usedEMD)}</TableCell>
               </TableRow>
             ))}
           </TableBody>
