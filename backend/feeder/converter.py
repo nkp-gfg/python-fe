@@ -684,6 +684,11 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
             pos_raw, dict) else {}
         point_of_sale = {}
         if isinstance(pos_source, dict) and pos_source:
+            tty_locator = pos_source.get("TTYRecordLocator", {})
+            crs_code = tty_locator.get("CRSCode", "") if isinstance(
+                tty_locator, dict) else ""
+            if isinstance(crs_code, dict):
+                crs_code = crs_code.get("#text", "")
             point_of_sale = {
                 "agentDutyCode": pos_source.get("@AgentDutyCode", ""),
                 "agentSine": pos_source.get("@AgentSine", ""),
@@ -692,6 +697,7 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                 "pseudoCityCode": pos_source.get("@PseudoCityCode", ""),
                 "homePseudoCityCode": pos_source.get("@HomePseudoCityCode", ""),
                 "isoCountry": pos_source.get("@ISOCountry", ""),
+                "crsCode": crs_code or "",
             }
 
         # Form of Payment from OpenReservationElements
