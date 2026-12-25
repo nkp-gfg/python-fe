@@ -38,7 +38,33 @@ interface ReservationViewProps {
   snapshotSequence?: number | null;
 }
 
+const MONTH_ABBREVIATIONS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+// Date-only ISO strings are calendar dates; `new Date()` would read them as
+// UTC midnight and show the previous day west of UTC.
+function formatCalendarDate(d: string): string | null {
+  const value = d.trim();
+  const full = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (full) {
+    const year = Number(full[1]);
+    const month = Number(full[2]);
+    const day = Number(full[3]);
+    const daysInMonth = new Date(Date.UTC(2000, month, 0)).getUTCDate();
+    const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const maxDay = month === 2 ? (isLeap ? 29 : 28) : daysInMonth;
+    if (month < 1 || month > 12 || day < 1 || day > maxDay) return value;
+    return `${full[3]} ${MONTH_ABBREVIATIONS[month - 1]} ${full[1]}`;
+  }
+  if (/^\d{4}(-\d{2})?$/.test(value)) return value;
+  return null;
+}
+
 function formatDate(d: string): string {
+  const calendarDate = formatCalendarDate(d);
+  if (calendarDate !== null) return calendarDate;
   try {
     return format(new Date(d), "dd MMM yyyy");
   } catch {
