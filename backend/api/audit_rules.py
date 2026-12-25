@@ -268,6 +268,45 @@ def rule_party_size_mismatch(passengers, reservations):
     return alerts
 
 
+def rule_divided_booking(reservations):
+    """
+    Reservation was divided in Sabre. Its numberInParty is the post-split
+    count, so link it to the other record(s) and report the original size.
+    """
+    alerts = []
+    for r in reservations:
+        split = r.get("divideSplit") or {}
+        split_to = split.get("splitTo") or []
+        split_from = split.get("splitFrom") or []
+        links = split_to + split_from
+        if not links:
+            continue
+        pnr = r.get("pnr", "")
+        to_locators = [link.get("recordLocator", "") for link in split_to]
+        from_locators = [link.get("recordLocator", "") for link in split_from]
+        original = r.get("originalPartySize")
+        if original is None:
+            original = max(link.get("originalPartySize", 0) for link in links)
+        current = r.get("currentPartySize")
+        if current is None:
+            current = min(link.get("currentPartySize", 0) for link in links)
+        others = ", ".join(to_locators + from_locators)
+        alerts.append(_alert(
+            "DIVIDED_BOOKING",
+            INFO,
+            f"PNR {pnr}: divided booking (original party {original}, now {current}); "
+            f"linked to {others}",
+            pnr=pnr,
+            details={
+                "originalPartySize": original,
+                "currentPartySize": current,
+                "splitToRecordLocators": to_locators,
+                "splitFromRecordLocators": from_locators,
+            },
+        ))
+    return alerts
+
+
 def rule_upgrade_queue_skipped(passengers, changes):
     """
     A lower-priority (higher lineNumber or later seniority) passenger was upgraded,
@@ -451,6 +490,7 @@ def run_audit(passenger_doc, reservations_doc, changes_list):
     all_alerts.extend(rule_boarded_without_docs(passengers))
     all_alerts.extend(rule_checkedin_without_boarding_pass(passengers))
     all_alerts.extend(rule_party_size_mismatch(passengers, reservations))
+    all_alerts.extend(rule_divided_booking(reservations))
 
     # Multi-snapshot rules (use change history)
     all_alerts.extend(rule_desired_upgrade_not_processed(passengers, changes))
