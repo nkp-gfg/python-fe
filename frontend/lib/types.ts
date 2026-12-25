@@ -650,6 +650,7 @@ export interface ItinerarySegment {
   operatingFlight: string;
   marketingAirline: string;
   marketingFlight: string;
+  thirdPartyGroundHandled: boolean;
   bookingClass: string;
   marketingBookingClass: string;
   operatingBookingClass: string;

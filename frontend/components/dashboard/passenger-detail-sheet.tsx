@@ -156,6 +156,25 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
           <div key={seg.segmentId || i} className="rounded-md border p-3 space-y-2">
             <div className="flex items-center gap-2">
               <Badge variant="outline" className="text-[10px]">{seg.airline}{seg.flight}</Badge>
+              {seg.operatingAirline &&
+                (seg.operatingAirline !== seg.airline || seg.operatingFlight !== seg.flight) && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] border-indigo-300 text-indigo-600"
+                  title={`Operated by ${seg.operatingAirline}${seg.operatingFlight}`}
+                >
+                  op: {seg.operatingAirline}{seg.operatingFlight}
+                </Badge>
+              )}
+              {seg.thirdPartyGroundHandled && (
+                <Badge
+                  variant="outline"
+                  className="text-[10px] border-amber-300 text-amber-700"
+                  title="Sabre marks this flight as ground handled by a third party"
+                >
+                  Third-party ground handling
+                </Badge>
+              )}
               <span className="font-mono text-sm font-medium">{seg.origin}</span>
               <ChevronRight className="h-3 w-3 text-muted-foreground" />
               <span className="font-mono text-sm font-medium">{seg.destination}</span>
