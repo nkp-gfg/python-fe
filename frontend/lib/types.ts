@@ -1105,19 +1105,14 @@ export interface FlightTimelineEvent {
 
 export interface FlightTimelineStats {
   totalChanges: number;
-  totalEvents: number;
-  totalCheckins: number;
-  totalBoardings: number;
-  totalUpgrades: number;
-  totalSeatChanges: number;
   checkedIn: number;
   boarded: number;
   upgrades: number;
   seatChanges: number;
   statusChanges: number;
-  timeRange: {
-    first?: string;
-    last?: string;
+  timeRange?: {
+    first?: string | null;
+    last?: string | null;
   };
 }
 
