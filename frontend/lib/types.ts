@@ -1375,6 +1375,7 @@ export interface InsightsOperationalReadiness {
   checkedInNoBP: number;
   notCheckedIn: number;
   thruNoSeat: number;
+  ready: number;
   readinessPct: number;
 }
 

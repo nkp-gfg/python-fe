@@ -628,7 +628,7 @@ export function FlightInsightsPanel({ insights, totalPassengers, onOpenInfo }: F
             )}
           </div>
           <div className="mt-2">
-            <ProgressBar value={totalPassengers - (insights.operationalReadiness?.notCheckedIn ?? 0)} max={totalPassengers} color="bg-emerald-500" />
+            <ProgressBar value={insights.operationalReadiness?.ready ?? 0} max={totalPassengers} color="bg-emerald-500" />
             <p className="text-[10px] text-muted-foreground mt-0.5">Readiness: {insights.operationalReadiness?.readinessPct ?? 0}%</p>
           </div>
         </CardContent></Card>
