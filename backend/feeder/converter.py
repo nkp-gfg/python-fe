@@ -37,6 +37,22 @@ def _safe_int(val, default=0):
         return default
 
 
+def _xsd_bool(val, default=False):
+    """Parse an xsd:boolean element value ("true"/"false"/"1"/"0")."""
+    if isinstance(val, dict):
+        val = val.get("#text")
+    if isinstance(val, bool):
+        return val
+    if val is None:
+        return default
+    text = str(val).strip().lower()
+    if text in ("true", "1"):
+        return True
+    if text in ("false", "0"):
+        return False
+    return default
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -955,6 +971,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 "operatingFlight": seg.get("OperatingFlight", ""),
                 "marketingAirline": seg.get("MarketingAirline", ""),
                 "marketingFlight": seg.get("MarketingFlight", ""),
+                "thirdPartyGroundHandled": _xsd_bool(
+                    seg.get("ThirdPartyGroundHandled")),
                 "bookingClass": seg.get("BookingClass", ""),
                 "marketingBookingClass": seg.get("MarketingBookingClass", ""),
                 "operatingBookingClass": seg.get("OperatingBookingClass", ""),
