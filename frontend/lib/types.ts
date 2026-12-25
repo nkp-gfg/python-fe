@@ -261,7 +261,7 @@ export interface FlightDashboard {
   freeTextRemarks: string[];
   departureGate: string;
   insights: FlightInsights | null;
-  flightSequenceNumber?: number;
+  flightSequenceNumber: number;
 }
 
 // --- OTP Flight (PostgreSQL — flight_xml_current) ---
@@ -369,7 +369,7 @@ export interface SabreIngestRequest {
   origin: string;
   departureDate: string;
   departureDateTime: string;
-  flightSequenceNumber?: number;
+  flightSequenceNumber: number;
   serviceTypeCode?: string;
 }
 
