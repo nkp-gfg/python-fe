@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
+from backend.api.audit_rules import is_standby_passenger
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
@@ -1047,11 +1048,13 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
         sorted(pax_types.items(), key=lambda x: -x[1]))
 
     # ── 26. Boarding pass issuance ──────────────────────────
-    bp_issued = sum(1 for px in passengers if px.get("boardingPassIssued"))
+    bp_population = [px for px in passengers if not is_standby_passenger(px)]
+    bp_total = len(bp_population)
+    bp_issued = sum(1 for px in bp_population if px.get("boardingPassIssued"))
     insights["boardingPasses"] = {
         "issued": bp_issued,
-        "notIssued": total_pax - bp_issued,
-        "issuedPct": round(bp_issued / total_pax * 100, 1) if total_pax else 0,
+        "notIssued": bp_total - bp_issued,
+        "issuedPct": round(bp_issued / bp_total * 100, 1) if bp_total else 0,
     }
 
     # ── 27. Reservation recency ─────────────────────────────
@@ -1169,7 +1172,7 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
         is_ci = bool(px.get("isCheckedIn") or px.get("isBoarded"))
         if not has_seat:
             no_seat += 1
-        if not has_bp and is_ci:
+        if not has_bp and is_ci and not is_standby_passenger(px):
             no_bp += 1
         if not is_ci:
             no_checkin += 1
