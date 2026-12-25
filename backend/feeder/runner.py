@@ -60,6 +60,26 @@ class IngestionPayloadRejectedError(Exception):
     """Raised when a supplied ingestion payload conflicts with live Sabre data."""
 
 
+# BSON stores integers as signed 64-bit; pymongo raises OverflowError outside this range.
+FLIGHT_SEQUENCE_MIN = -(2**63)
+FLIGHT_SEQUENCE_MAX = 2**63 - 1
+
+
+class InvalidFlightInputError(ValueError):
+    """Raised before any Sabre call when a flight in the batch cannot be stored."""
+
+
+def validate_flight_inputs(flights):
+    """Reject inputs that would fail on write, so no Sabre session is opened for them."""
+    for flight in flights:
+        seq = flight.get("flightSequenceNumber")
+        if isinstance(seq, int) and not isinstance(seq, bool) and not (
+                FLIGHT_SEQUENCE_MIN <= seq <= FLIGHT_SEQUENCE_MAX):
+            raise InvalidFlightInputError(
+                f"flightSequenceNumber for {flight.get('airline', '')}"
+                f"{flight.get('flightNumber', '')} is outside the signed 64-bit range")
+
+
 def _flatten_sabre_messages(value):
     """Return a flat list of message strings from a Sabre Result.Message payload."""
     if value is None:
@@ -331,15 +351,19 @@ def _process_api_call(api_type, snapshot_type, flight_info,
     }
 
 
-def run_feeder(flights, progress_callback=None):
+def run_feeder(flights, progress_callback=None, results=None):
     """
     Fetch data from Sabre for a list of flights and store with full preservation.
 
     Args:
         flights: List of flight dicts with airline, flightNumber, origin, etc.
         progress_callback: Optional callable(index, flight_key) called after each flight.
+        results: Optional list that receives each flight result as soon as that
+            flight finishes, so a caller can tell how far a failed run got.
     """
-    results = []
+    validate_flight_inputs(flights)
+    if results is None:
+        results = []
 
     with SabreClient() as client:
         for i, flight in enumerate(flights, 1):
