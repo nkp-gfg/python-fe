@@ -48,6 +48,21 @@ def _extract_ingest_error(flight_result: dict | None) -> str:
     ).strip()
 
 
+def _require_sequence_numbers(flights: list["SabreIngestRequest"]) -> None:
+    """Refuse requests that do not name the PostgreSQL flight being ingested."""
+    missing = [
+        f"{f.airline}{f.flightNumber} {f.origin} {f.departureDate.isoformat()}"
+        for f in flights
+        if f.flightSequenceNumber is None
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=422,
+            detail="flightSequenceNumber is required for ingestion; missing for: "
+                   + ", ".join(missing),
+        )
+
+
 # ── Request / Response models ─────────────────────────────────────────────
 
 class SabreIngestRequest(BaseModel):
@@ -74,7 +89,8 @@ class SabreIngestRequest(BaseModel):
     )
     flightSequenceNumber: int | None = Field(
         default=None,
-        description="PostgreSQL flight_sequence_number from otp.flight_xml_current",
+        description="PostgreSQL flight_sequence_number from otp.flight_xml_current. "
+                    "Required: requests without it are rejected with 422.",
     )
     serviceTypeCode: str | None = Field(
         default=None,
@@ -169,6 +185,7 @@ class SabreJobStatus(BaseModel):
 @router.post("/ingest", response_model=SabreIngestResponse)
 async def ingest_flight(payload: SabreIngestRequest):
     """Trigger the Sabre SOAP pipeline for one flight (synchronous)."""
+    _require_sequence_numbers([payload])
     feeder_payload = payload.model_dump(mode="json")
     try:
         result = await run_in_threadpool(run_feeder, [feeder_payload])
@@ -211,6 +228,7 @@ async def ingest_batch(payload: SabreBatchRequest):
     """
     from backend.tasks.ingestion import run_batch_ingestion
 
+    _require_sequence_numbers(payload.flights)
     job_id = _new_job_id()
     payloads = [f.model_dump(mode="json") for f in payload.flights]
 

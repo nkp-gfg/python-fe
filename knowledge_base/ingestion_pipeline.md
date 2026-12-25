@@ -82,9 +82,9 @@ Before processing, `_validate_live_flight_payload()` rejects payloads where Sabr
 
 Rejected flights skip all remaining API calls. Raises `IngestionPayloadRejectedError`.
 
-### Flight Sequence Number Fallback
+### Flight Sequence Number
 
-If `flightSequenceNumber` is not provided, `_lookup_flight_sequence_number()` queries PostgreSQL `otp.flight_xml_current` table for the value.
+`flightSequenceNumber` is required. `POST /flights/ingest` and `POST /flights/ingest/batch` return 422 when it is missing, and `run_feeder` rejects such a flight before calling Sabre or writing anything. There is no PostgreSQL lookup fallback: a lookup by `flight_date` attaches the wrong departure for overnight flights whose operational date differs from the local departure date. Callers pass the sequence from the row they are acting on (OTP flight, flight board row).
 
 ### Error Handling
 

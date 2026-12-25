@@ -18,7 +18,8 @@ Input JSON format:
                 "flightNumber": "2006",
                 "origin": "LHR",
                 "departureDate": "2026-03-19",
-                "departureDateTime": "2026-03-19T08:00:00"
+                "departureDateTime": "2026-03-19T08:00:00",
+                "flightSequenceNumber": 123456
             }
         ]
     }
@@ -108,11 +109,28 @@ def _get_sabre_business_error(raw_data):
     }
 
 
+def _require_flight_sequence_number(flight_info, flight_sequence_number):
+    """Reject payloads that do not name the PostgreSQL flight they belong to.
+
+    The sequence must come from the caller's own flight row. Looking it up here
+    by date would attach whichever departure shares that date, which is wrong
+    for overnight flights whose operational flight_date differs.
+    """
+    if isinstance(flight_sequence_number, int) and not isinstance(flight_sequence_number, bool):
+        return
+    airline = flight_info["airline"]
+    fn = flight_info["flightNumber"]
+    origin = flight_info["origin"]
+    dep_date = flight_info["departureDate"]
+    raise IngestionPayloadRejectedError(
+        "Rejected ingestion payload: "
+        f"{airline}{fn} {origin} {dep_date} was submitted without a flightSequenceNumber. "
+        "Send the flight_sequence_number of the flight being ingested."
+    )
+
+
 def _validate_live_flight_payload(flight_info, flight_sequence_number, raw_data):
     """Reject payloads where live Sabre says the submitted flight is invalid."""
-    if flight_sequence_number is None:
-        return
-
     business_error = _get_sabre_business_error(raw_data)
     if not business_error:
         return
@@ -206,28 +224,6 @@ def _pax_dedup_key(p):
 
 
 # ── Pipeline helpers ──────────────────────────────────────────────────────
-
-
-def _lookup_flight_sequence_number(flight_number, origin, departure_date):
-    """Fallback: look up flight_sequence_number from PostgreSQL.
-
-    Returns the int sequence number or None if not found / PG unavailable.
-    """
-    try:
-        from backend.api.postgres import query_all
-        rows = query_all(
-            "SELECT flight_sequence_number FROM otp.flight_xml_current "
-            "WHERE flight_number = %s AND scheduled_origin = %s "
-            "AND flight_date = %s LIMIT 1",
-            (flight_number, origin, departure_date),
-        )
-        if rows:
-            return rows[0]["flight_sequence_number"]
-    except Exception as exc:
-        logger.warning("pg_sequence_lookup_failed",
-                       flight_number=flight_number, origin=origin,
-                       departure_date=departure_date, error=str(exc))
-    return None
 
 
 def _process_api_call(api_type, snapshot_type, flight_info,
@@ -385,17 +381,9 @@ def run_feeder(flights, progress_callback=None):
                             flight=f"{airline}{fn}", service_type=service_type,
                             label=svc_label)
 
-            # Resolve flight_sequence_number: use provided value or fallback to PG lookup
-            if flight_seq is None:
-                flight_seq = _lookup_flight_sequence_number(
-                    fn, origin, dep_date)
-                if flight_seq is not None:
-                    logger.info("resolved_flight_seq_from_pg",
-                                flight=f"{airline}{fn}", seq=flight_seq)
-                    flight_result["flight"]["flightSequenceNumber"] = flight_seq
-
             # 1. Flight Status
             try:
+                _require_flight_sequence_number(flight_info, flight_seq)
                 raw, xml, meta = client.get_flight_status(
                     airline, fn, origin, dep_date)
                 _validate_live_flight_payload(flight_info, flight_seq, raw)
@@ -682,6 +670,7 @@ def main():
                 "origin": "LHR",
                 "departureDate": "2026-03-19",
                 "departureDateTime": "2026-03-19T08:00:00",
+                "flightSequenceNumber": 123456,
             }]
         }, indent=2))
         sys.exit(1)
