@@ -74,6 +74,50 @@ def _change_match(date_from: str, date_to: str, origin: Optional[str],
     return m
 
 
+def _normalize_flight_number(value) -> str:
+    return str(value or "").strip().lstrip("0")
+
+
+def _reservation_lead_days(doc: dict) -> Optional[int]:
+    """Days between booking and departure for one reservation on one flight.
+
+    Uses the booked date of the segment marketed as the ingested flight on its
+    departure day; other legs of the itinerary are ignored. Returns None when
+    the reservation has no such segment with a usable booked date.
+    """
+    dep_str = doc.get("departureDate") or ""
+    airline = str(doc.get("airline") or "").strip().upper()
+    flight_number = _normalize_flight_number(doc.get("flightNumber"))
+    if not dep_str or not airline or not flight_number:
+        return None
+    try:
+        dep = datetime.strptime(dep_str[:10], "%Y-%m-%d")
+    except (ValueError, TypeError):
+        return None
+
+    earliest = None
+    for seg in doc.get("segments") or []:
+        if not isinstance(seg, dict):
+            continue
+        if str(seg.get("marketingAirline") or "").strip().upper() != airline:
+            continue
+        if _normalize_flight_number(seg.get("flightNumber")) != flight_number:
+            continue
+        if str(seg.get("departureDate") or "")[:10] != dep_str[:10]:
+            continue
+        try:
+            booked = datetime.strptime(
+                str(seg.get("segmentBookedDate") or "")[:10], "%Y-%m-%d")
+        except (ValueError, TypeError):
+            continue
+        if earliest is None or booked < earliest:
+            earliest = booked
+
+    if earliest is None:
+        return None
+    return (dep - earliest).days
+
+
 def _run_network_analytics(date_from: str, date_to: str,
                            origin: Optional[str] = None,
                            cabin: Optional[str] = None,
@@ -462,20 +506,25 @@ def _run_network_analytics(date_from: str, date_to: str,
             upgrade_analytics["upgradesConfirmed"] = u["count"]
 
     # ── 15. Booking Lead Time ─────────────────────────────────────────────
+    # Trip_Search stores the whole itinerary on each reservation, so only the
+    # leg for the ingested flight counts, once per reservation.
     lead_time_pipeline = [
         {"$match": rm},
         {"$sort": {"fetchedAt": -1}},
         {"$group": {
             "_id": {"flightNumber": "$flightNumber", "departureAirport": "$departureAirport", "departureDate": "$departureDate"},
             "reservations": {"$first": "$reservations"},
+            "airline": {"$first": "$airline"},
+            "flightNumber": {"$first": "$flightNumber"},
             "departureDate": {"$first": "$departureDate"},
         }},
         {"$unwind": "$reservations"},
-        {"$unwind": "$reservations.segments"},
-        {"$match": {"reservations.segments.segmentBookedDate": {"$ne": None}}},
         {"$project": {
+            "_id": 0,
+            "airline": 1,
+            "flightNumber": 1,
             "departureDate": 1,
-            "bookedDate": "$reservations.segments.segmentBookedDate",
+            "segments": "$reservations.segments",
         }},
     ]
     lead_time_docs = list(db.reservations.aggregate(
@@ -484,25 +533,19 @@ def _run_network_analytics(date_from: str, date_to: str,
     lead_time_buckets = {"sameDay": 0, "within7d": 0,
                          "within30d": 0, "within90d": 0, "over90d": 0}
     for doc in lead_time_docs:
-        try:
-            dep_str = doc.get("departureDate", "")
-            booked_str = str(doc.get("bookedDate", ""))[:10]
-            if dep_str and booked_str and len(booked_str) >= 10:
-                dep = datetime.strptime(dep_str, "%Y-%m-%d")
-                booked = datetime.strptime(booked_str[:10], "%Y-%m-%d")
-                days = (dep - booked).days
-                if days <= 0:
-                    lead_time_buckets["sameDay"] += 1
-                elif days <= 7:
-                    lead_time_buckets["within7d"] += 1
-                elif days <= 30:
-                    lead_time_buckets["within30d"] += 1
-                elif days <= 90:
-                    lead_time_buckets["within90d"] += 1
-                else:
-                    lead_time_buckets["over90d"] += 1
-        except (ValueError, TypeError):
+        days = _reservation_lead_days(doc)
+        if days is None or days < 0:
             continue
+        if days == 0:
+            lead_time_buckets["sameDay"] += 1
+        elif days <= 7:
+            lead_time_buckets["within7d"] += 1
+        elif days <= 30:
+            lead_time_buckets["within30d"] += 1
+        elif days <= 90:
+            lead_time_buckets["within90d"] += 1
+        else:
+            lead_time_buckets["over90d"] += 1
 
     # ── Combine all analytics ─────────────────────────────────────────────
     return {
