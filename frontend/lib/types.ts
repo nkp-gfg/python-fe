@@ -1010,12 +1010,13 @@ export type TimelineEventCategory =
   | "checkin" 
   | "boarding" 
   | "upgrade" 
+  | "downgrade"
   | "seat" 
   | "baggage" 
   | "other";
 
 export interface TimelineUpgradeInfo {
-  direction?: "UPGRADE" | "DOWNGRADE";
+  direction?: "UPGRADE" | "DOWNGRADE" | null;
   upgradeType?: "LMU" | "PAID" | "COMPLIMENTARY" | "OPERATIONAL" | string;
   upgradeCode?: string;
 }
