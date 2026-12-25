@@ -151,17 +151,20 @@ function BookingChannelsInfo() {
       </div>
       <Section title="What It Shows" icon={<Info className="h-4 w-4 text-blue-500" />}>
         <p>Each reservation&apos;s <FieldBadge name="pointOfSale.agentSine" /> is extracted and counted.
+          When there is no agent sine (e.g. teletype bookings), the selling CRS from the first air segment&apos;s
+          {" "}<FieldBadge name="segments[].pointOfSale.crsCode" /> is used instead.
           Known online sines (WEB, MOB, APP, ND1, ND2, NDC) are categorized as &ldquo;online&rdquo;.
           Short codes (≤4 chars) or STX-prefixed codes are &ldquo;agent&rdquo;.</p>
       </Section>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
         <KV label="Collection"><FieldBadge name="reservations" /></KV>
-        <KV label="Field"><FieldBadge name="reservations[].pointOfSale.agentSine" /></KV>
-        <KV label="Sabre Source">Trip_SearchRS → Reservation → PointOfSale → AgentSine</KV>
+        <KV label="Field"><FieldBadge name="reservations[].pointOfSale.agentSine" /> / <FieldBadge name="reservations[].segments[].pointOfSale.crsCode" /></KV>
+        <KV label="Sabre Source">Trip_SearchRS → Reservation → POS → Source/@AgentSine, Segment → Air → Pos → CrsCode</KV>
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <CodeBlock>{`for each reservation:
   src = reservation.pointOfSale.agentSine
+        or first non-empty segments[].pointOfSale.crsCode
   channel_counts[src] += reservation.numberInParty
   classify into: online | agent | other`}</CodeBlock>
       </Section>

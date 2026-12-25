@@ -680,6 +680,22 @@ def _derive_flight_phase(fs, analysis):
     }
 
 
+def _reservation_booking_channel(rv):
+    """Agent sine of the reservation source, else the selling CRS from its air segments."""
+    pos = rv.get("pointOfSale")
+    if isinstance(pos, dict):
+        sine = pos.get("agentSine") or ""
+        if sine:
+            return sine
+    for seg in rv.get("segments") or []:
+        if not isinstance(seg, dict):
+            continue
+        seg_pos = seg.get("pointOfSale")
+        if isinstance(seg_pos, dict) and seg_pos.get("crsCode"):
+            return seg_pos["crsCode"]
+    return ""
+
+
 def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary):
     """Compute 28 analytics insights from available data sources."""
     insights = {}
@@ -705,21 +721,19 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     online_sines = {"WEB", "MOB", "APP", "ND1", "ND2", "NDC"}
     if reservation_doc:
         for rv in reservation_doc.get("reservations", []):
-            pos = rv.get("pointOfSale", {})
-            if isinstance(pos, dict):
-                src = pos.get("agentSine", "") or ""
-                if src:
-                    channel_counts[src] = channel_counts.get(
-                        src, 0) + rv.get("numberInParty", 1)
-                    if src.upper() in online_sines:
-                        channel_categories["online"] += rv.get(
-                            "numberInParty", 1)
-                    elif src.upper().startswith("STX") or len(src) <= 4:
-                        channel_categories["agent"] += rv.get(
-                            "numberInParty", 1)
-                    else:
-                        channel_categories["other"] += rv.get(
-                            "numberInParty", 1)
+            src = _reservation_booking_channel(rv)
+            if src:
+                channel_counts[src] = channel_counts.get(
+                    src, 0) + rv.get("numberInParty", 1)
+                if src.upper() in online_sines:
+                    channel_categories["online"] += rv.get(
+                        "numberInParty", 1)
+                elif src.upper().startswith("STX") or len(src) <= 4:
+                    channel_categories["agent"] += rv.get(
+                        "numberInParty", 1)
+                else:
+                    channel_categories["other"] += rv.get(
+                        "numberInParty", 1)
     insights["bookingChannels"] = {
         "channels": dict(sorted(channel_counts.items(), key=lambda x: -x[1])),
         "categories": channel_categories,
@@ -1374,12 +1388,9 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
         ff_tiers = {}
         booking_sources = {}
         for rv in reservation_doc.get("reservations", []):
-            # Booking channel
-            pos = rv.get("pointOfSale", {})
-            if isinstance(pos, dict) and pos:
-                src = pos.get("agentSine", "")
-                if src:
-                    booking_sources[src] = booking_sources.get(src, 0) + 1
+            src = _reservation_booking_channel(rv)
+            if src:
+                booking_sources[src] = booking_sources.get(src, 0) + 1
             for pax in rv.get("passengers", []):
                 meal = pax.get("specialMeal", "")
                 if meal:

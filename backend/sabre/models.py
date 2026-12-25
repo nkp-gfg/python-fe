@@ -115,6 +115,16 @@ class PassengerListResponse(BaseModel):
 # ── Reservations (Trip_SearchRS) ──────────────────────────────────────────
 
 
+class SegmentPointOfSale(BaseModel):
+    """Selling CRS / agency recorded on an air segment (Air/Pos)."""
+
+    crsCode: str = ""
+    iataNumber: str = ""
+    agencyCityCode: str = ""
+    countryCode: str = ""
+    dutyCode: str = ""
+
+
 class ReservationSegment(BaseModel):
     """Flight segment within a reservation."""
 
@@ -126,6 +136,7 @@ class ReservationSegment(BaseModel):
     flightNumber: str = ""
     bookingClass: str = ""
     status: str = ""
+    pointOfSale: SegmentPointOfSale = Field(default_factory=SegmentPointOfSale)
 
 
 class ReservationPassenger(BaseModel):
