@@ -1392,10 +1392,13 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                       <div className="text-sm font-medium">{tabLabels[activeTab]}</div>
                       <div className="flex items-center gap-2 flex-wrap">
                         {/* Special Requests — inline in tab header */}
-                        {dashboard.specialRequestsSummary && (dashboard.specialRequestsSummary.totalSpecialMeals > 0 || dashboard.specialRequestsSummary.totalWheelchairs > 0 || dashboard.specialRequestsSummary.frequentFlyers > 0) && (
+                        {dashboard.specialRequestsSummary && (dashboard.specialRequestsSummary.totalSpecialMeals > 0 || (dashboard.specialRequestsSummary.sabreTotalSpecialMeals ?? 0) > 0 || dashboard.specialRequestsSummary.totalWheelchairs > 0 || dashboard.specialRequestsSummary.frequentFlyers > 0) && (
                           <>
                             {dashboard.specialRequestsSummary.totalSpecialMeals > 0 && (
                               <span className="text-xs font-semibold text-orange-500">{dashboard.specialRequestsSummary.totalSpecialMeals} <span className="text-[10px] font-normal text-muted-foreground">Meals</span></span>
+                            )}
+                            {(dashboard.specialRequestsSummary.sabreTotalSpecialMeals ?? 0) > 0 && (
+                              <span className="text-xs font-semibold text-orange-500" title="Sabre ACS special-meal total across cabins">{dashboard.specialRequestsSummary.sabreTotalSpecialMeals} <span className="text-[10px] font-normal text-muted-foreground">ACS SPML</span></span>
                             )}
                             {dashboard.specialRequestsSummary.frequentFlyers > 0 && (
                               <span className="text-xs font-semibold text-yellow-500">{dashboard.specialRequestsSummary.frequentFlyers} <span className="text-[10px] font-normal text-muted-foreground">FF</span></span>

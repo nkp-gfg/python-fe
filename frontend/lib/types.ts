@@ -24,6 +24,8 @@ export interface ClassCounts {
   onBoard: number;
   boardingPasses: number;
   meals: number;
+  /** Absent on flight-status records stored before SpecialMeals was captured. */
+  specialMeals?: number;
   revenue: number;
   nonRevenue: number;
 }
@@ -229,6 +231,8 @@ export interface PassengerSummary {
 export interface SpecialRequestsSummary {
   specialMeals: Record<string, number>;
   totalSpecialMeals: number;
+  sabreSpecialMeals: Record<string, number>;
+  sabreTotalSpecialMeals: number;
   wheelchairs: Record<string, number>;
   totalWheelchairs: number;
   emergencyContacts: number;
@@ -1393,6 +1397,8 @@ export interface FlightInsights {
   infantTracking: { total: number; details: string[] };
   wheelchairTypes: Record<string, number>;
   mealCodes: Record<string, number>;
+  sabreSpecialMeals: Record<string, number>;
+  sabreSpecialMealTotal: number;
   boardingRate: InsightsBoardingRate;
   changeVelocity: InsightsChangeVelocity;
   revenueClassMix: Record<string, number>;

@@ -146,6 +146,7 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
             "onBoard": _safe_int(c.get("TotalOnBoard")),
             "boardingPasses": _safe_int(c.get("TotalBoardingPassIssued")),
             "meals": _safe_int(c.get("Meals")),
+            "specialMeals": _safe_int(c.get("SpecialMeals")),
             "revenue": _safe_int(c.get("Local")) - _safe_int(c.get("NonRevenueLocal")),
             "nonRevenue": _safe_int(c.get("NonRevenueLocal")),
         }
