@@ -4,7 +4,6 @@ Compares Sabre passenger data (MongoDB) against OTP flight data (PostgreSQL)
 using vectorized operations for performance at scale (100+ flights).
 """
 
-import logging
 from datetime import datetime, timezone
 from typing import Callable
 
@@ -12,8 +11,6 @@ import polars as pl
 
 from backend.feeder.storage import get_db
 from backend.api.postgres import query_all
-
-logger = logging.getLogger(__name__)
 
 
 def _now_iso() -> str:
@@ -89,15 +86,9 @@ def load_otp_flights(date: str, flight_numbers: list[str] | None = None) -> pl.D
 
     sql += " ORDER BY scheduled_departure_utc ASC"
 
-    try:
-        rows = query_all(sql, tuple(params))
-    except Exception as exc:
-        logger.warning("Failed to load OTP flights: %s", exc)
-        return pl.DataFrame(schema={
-            "flightNumber": pl.Utf8, "origin": pl.Utf8,
-            "otp_status": pl.Utf8, "otp_totalPax": pl.Int64,
-            "otp_depUtc": pl.Utf8, "otp_aircraft": pl.Utf8,
-        })
+    # Errors must propagate: an empty frame here would turn every Sabre flight
+    # into a SABRE_ONLY anomaly.
+    rows = query_all(sql, tuple(params))
 
     import json
 
