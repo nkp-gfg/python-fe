@@ -703,23 +703,26 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     channel_counts = {}
     channel_categories = {"online": 0, "agent": 0, "corporate": 0, "other": 0}
     online_sines = {"WEB", "MOB", "APP", "ND1", "ND2", "NDC"}
+    # Corporate desk sines are as short as agency sines, so they must be
+    # matched before the length-based agent fallback.
+    corporate_sines = {"CRP", "CORP"}
     if reservation_doc:
         for rv in reservation_doc.get("reservations", []):
             pos = rv.get("pointOfSale", {})
             if isinstance(pos, dict):
                 src = pos.get("agentSine", "") or ""
                 if src:
-                    channel_counts[src] = channel_counts.get(
-                        src, 0) + rv.get("numberInParty", 1)
-                    if src.upper() in online_sines:
-                        channel_categories["online"] += rv.get(
-                            "numberInParty", 1)
-                    elif src.upper().startswith("STX") or len(src) <= 4:
-                        channel_categories["agent"] += rv.get(
-                            "numberInParty", 1)
+                    party = rv.get("numberInParty", 1)
+                    channel_counts[src] = channel_counts.get(src, 0) + party
+                    sine = src.strip().upper()
+                    if sine in online_sines:
+                        channel_categories["online"] += party
+                    elif sine in corporate_sines:
+                        channel_categories["corporate"] += party
+                    elif sine.startswith("STX") or len(sine) <= 4:
+                        channel_categories["agent"] += party
                     else:
-                        channel_categories["other"] += rv.get(
-                            "numberInParty", 1)
+                        channel_categories["other"] += party
     insights["bookingChannels"] = {
         "channels": dict(sorted(channel_counts.items(), key=lambda x: -x[1])),
         "categories": channel_categories,
