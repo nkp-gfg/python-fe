@@ -12,6 +12,7 @@ import {
   ArrowRight,
   Timer,
   MessageSquare,
+  MapPin,
   TowerControl,
   PlaneTakeoff,
   PlaneLanding,
@@ -316,6 +317,26 @@ function StatusEvolutionCard({
                         {rec.codeshareInfo.map((cs) => (
                           <Badge key={cs} variant="secondary" className="text-[9px]">
                             CS: {cs}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+
+                    {rec.legs && rec.legs.length > 0 && (
+                      <div className="flex flex-wrap gap-1 items-center">
+                        <MapPin className="h-3 w-3 text-muted-foreground" />
+                        {rec.legs.map((leg, legIdx) => (
+                          <Badge
+                            key={`${leg.city}-${legIdx}`}
+                            variant="outline"
+                            className={cn(
+                              "text-[9px] px-1.5 font-mono",
+                              leg.legApp === "Y" && "border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+                            )}
+                          >
+                            {leg.city || "—"}
+                            {leg.status ? ` ${leg.status}` : ""}
+                            {leg.legApp === "Y" && <span className="ml-1 font-semibold">APP</span>}
                           </Badge>
                         ))}
                       </div>

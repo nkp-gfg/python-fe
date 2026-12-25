@@ -821,7 +821,7 @@ export interface FlightStatusRecord {
   gate: string;
   terminal: string;
   boarding: { time: string; indicator: string };
-  legs: { city: string; controllingCity: boolean; status: string }[];
+  legs: { city: string; controllingCity: boolean; status: string; legApp?: string }[];
   passengerCounts: Record<string, ClassCounts>;
   jumpSeat: JumpSeat;
   remarks?: RemarkEntry[];
