@@ -629,6 +629,8 @@ export interface VcrInfo {
 export interface AeDetail {
   itemId: string;
   groupCode: string;
+  subCode: string;
+  description: string;
   statusCode: string;
   usedEMD: string;
   quantity: number;
