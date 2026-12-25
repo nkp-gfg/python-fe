@@ -880,6 +880,7 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 "arrivalDate": br.get("ArrivalDate", ""),
                 "arrivalTime": br.get("ArrivalTime", ""),
                 "bookingClass": br.get("BookingClass", ""),
+                "operatingBookingClass": br.get("OperatingBookingClass", ""),
                 "segmentStatus": br.get("SegmentStatus", ""),
                 "lateCheckin": br.get("LateCheckin", "false") == "true",
                 "homePrintedBagTag": br.get("HomePrintedBagTag", ""),

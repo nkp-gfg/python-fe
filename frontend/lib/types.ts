@@ -607,6 +607,7 @@ export interface BaggageRoute {
   arrivalDate: string;
   arrivalTime: string;
   bookingClass: string;
+  operatingBookingClass?: string;
   segmentStatus: string;
   lateCheckin: boolean;
   homePrintedBagTag: string;

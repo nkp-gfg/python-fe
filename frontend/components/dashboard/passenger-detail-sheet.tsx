@@ -107,6 +107,49 @@ function safeText(val: unknown): string {
   return String(val);
 }
 
+interface FlightIdentity {
+  airline: string;
+  flight: string;
+  operatingAirline?: string;
+  operatingFlight?: string;
+}
+
+function normalizeCode(val: unknown): string {
+  return safeText(val).trim().toUpperCase();
+}
+
+function marketedFlightCode(f: FlightIdentity): string {
+  return `${safeText(f.airline)}${safeText(f.flight)}`;
+}
+
+/** Operating flight designator when it differs from the marketed one, otherwise "". */
+function operatingFlightCode(f: FlightIdentity): string {
+  const operated = `${safeText(f.operatingAirline)}${safeText(f.operatingFlight)}`.trim();
+  if (!operated) return "";
+  return normalizeCode(operated) === normalizeCode(marketedFlightCode(f)) ? "" : operated;
+}
+
+/** Operating booking class when it differs from the marketed one, otherwise "". */
+function operatingClassCode(marketed: unknown, operating: unknown): string {
+  const op = safeText(operating).trim();
+  if (!op) return "";
+  return normalizeCode(op) === normalizeCode(marketed) ? "" : op;
+}
+
+function FlightCell({ identity }: { identity: FlightIdentity }) {
+  const operated = operatingFlightCode(identity);
+  return (
+    <>
+      {marketedFlightCode(identity)}
+      {operated && (
+        <span className="block text-[10px] font-medium text-amber-600 dark:text-amber-400">
+          Operated by {operated}
+        </span>
+      )}
+    </>
+  );
+}
+
 interface PassengerDetailSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -152,18 +195,30 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        {segments.map((seg, i) => (
+        {segments.map((seg, i) => {
+          const operatedFlight = operatingFlightCode(seg);
+          const operatedClass = operatingClassCode(seg.bookingClass, seg.operatingBookingClass);
+          return (
           <div key={seg.segmentId || i} className="rounded-md border p-3 space-y-2">
             <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-[10px]">{seg.airline}{seg.flight}</Badge>
+              <Badge variant="outline" className="text-[10px]">{marketedFlightCode(seg)}</Badge>
               <span className="font-mono text-sm font-medium">{seg.origin}</span>
               <ChevronRight className="h-3 w-3 text-muted-foreground" />
               <span className="font-mono text-sm font-medium">{seg.destination}</span>
               <Badge variant="secondary" className="ml-auto text-[10px]">{seg.cabin}</Badge>
               {seg.seat && <Badge variant="outline" className="text-[10px]">{seg.seat}</Badge>}
             </div>
+            {operatedFlight && (
+              <div className="flex items-center gap-2 text-xs font-medium text-amber-600 dark:text-amber-400">
+                <Plane className="h-3 w-3" />
+                <span>Operated by <span className="font-mono">{operatedFlight}</span></span>
+              </div>
+            )}
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>Class: {seg.bookingClass}</span>
+              {operatedClass && (
+                <span className="font-medium text-amber-600 dark:text-amber-400">Operating class: {operatedClass}</span>
+              )}
               <span>Departs: {seg.departureDate}</span>
               {seg.aircraftType && <span>Aircraft: {seg.aircraftType}</span>}
               {seg.bagCount > 0 && <span>Bags: {seg.bagCount} ({safeText(seg.totalBagWeight)})</span>}
@@ -215,7 +270,8 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
       </CardContent>
     </Card>
   );
@@ -256,15 +312,25 @@ function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sorted.map((r, i) => (
+            {sorted.map((r, i) => {
+              const operatedClass = operatingClassCode(r.bookingClass, r.operatingBookingClass);
+              return (
               <TableRow key={r.segmentId || i}>
-                <TableCell className="font-mono text-xs">{r.airline}{r.flight}</TableCell>
+                <TableCell className="font-mono text-xs"><FlightCell identity={r} /></TableCell>
                 <TableCell className="text-xs">{r.origin}→{r.destination}</TableCell>
                 <TableCell className="text-xs">{r.departureDate}</TableCell>
-                <TableCell><Badge variant="outline" className="text-[10px]">{r.bookingClass}</Badge></TableCell>
+                <TableCell>
+                  <Badge variant="outline" className="text-[10px]">{r.bookingClass}</Badge>
+                  {operatedClass && (
+                    <span className="block text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                      Operating {operatedClass}
+                    </span>
+                  )}
+                </TableCell>
                 <TableCell><Badge variant="secondary" className="text-[10px]">{r.segmentStatus}</Badge></TableCell>
               </TableRow>
-            ))}
+              );
+            })}
           </TableBody>
         </Table>
       </CardContent>
@@ -296,7 +362,7 @@ function TimaticSection({ entries }: { entries: TimaticEntry[] }) {
 
 function AncillarySection({ segments }: { segments: ItinerarySegment[] }) {
   const allAe = useMemo(
-    () => segments.flatMap((s) => s.aeDetails.map((ae) => ({ ...ae, flight: `${s.airline}${s.flight}` }))),
+    () => segments.flatMap((s) => s.aeDetails.map((ae) => ({ ...ae, flight: marketedFlightCode(s), segment: s }))),
     [segments]
   );
   const { sortKey, sortDir, toggle } = useSortable<"flight" | "groupCode" | "statusCode" | "quantity" | "price" | "usedEMD">("flight");
@@ -332,7 +398,7 @@ function AncillarySection({ segments }: { segments: ItinerarySegment[] }) {
           <TableBody>
             {sorted.map((ae, i) => (
               <TableRow key={i}>
-                <TableCell className="font-mono text-xs">{ae.flight}</TableCell>
+                <TableCell className="font-mono text-xs"><FlightCell identity={ae.segment} /></TableCell>
                 <TableCell className="text-xs">{ae.groupCode}</TableCell>
                 <TableCell><Badge variant="secondary" className="text-[10px]">{ae.statusCode}</Badge></TableCell>
                 <TableCell className="text-xs">{ae.quantity}</TableCell>
@@ -349,7 +415,7 @@ function AncillarySection({ segments }: { segments: ItinerarySegment[] }) {
 
 function FareBaggageSection({ segments }: { segments: ItinerarySegment[] }) {
   const allVcr = useMemo(
-    () => segments.flatMap((s) => s.vcrInfo.map((v) => ({ ...v, flight: `${s.airline}${s.flight}`, origin: s.origin, destination: s.destination }))),
+    () => segments.flatMap((s) => s.vcrInfo.map((v) => ({ ...v, flight: marketedFlightCode(s), segment: s, origin: s.origin, destination: s.destination }))),
     [segments]
   );
   const { sortKey, sortDir, toggle } = useSortable<"flight" | "route" | "fareBasisCode" | "bagAllowance">("flight");
@@ -383,7 +449,7 @@ function FareBaggageSection({ segments }: { segments: ItinerarySegment[] }) {
           <TableBody>
             {sorted.map((v, i) => (
               <TableRow key={i}>
-                <TableCell className="font-mono text-xs">{v.flight}</TableCell>
+                <TableCell className="font-mono text-xs"><FlightCell identity={v.segment} /></TableCell>
                 <TableCell className="text-xs">{v.origin}→{v.destination}</TableCell>
                 <TableCell className="font-mono text-xs font-medium">{safeText(v.fareBasisCode) || "—"}</TableCell>
                 <TableCell className="text-xs">{safeText(v.bagAllowance) || "—"}</TableCell>
