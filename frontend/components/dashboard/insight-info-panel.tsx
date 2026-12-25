@@ -730,31 +730,33 @@ function ClassMismatchInfo() {
       <div>
         <h3 className="text-lg font-semibold">Class Mismatch</h3>
         <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-          Compares each passenger&apos;s <FieldBadge name="bookingClass" /> (actual) vs
-          <FieldBadge name="desiredBookingClass" /> (original). Mismatches indicate upgrades or downgrades.
+          Compares each passenger&apos;s booked <FieldBadge name="bookingClass" /> with the
+          <FieldBadge name="cabin" /> they actually hold. Mismatches indicate upgrades or downgrades.
         </p>
       </div>
       <Section title="What It Shows" icon={<Info className="h-4 w-4 text-blue-500" />}>
-        <p>An <strong>upgrade</strong> is when the actual class is business (J/C/D/I/R) but the desired was economy.
-          A <strong>downgrade</strong> is the reverse. Other mismatches (e.g. between economy fare buckets) are counted
-          but not classified.</p>
+        <p>An <strong>upgrade</strong> is an economy booking held in the business cabin (J).
+          A <strong>downgrade</strong> is a business booking (J/C/D/I/R) held in the economy cabin (Y).
+          Passengers with no cabin assigned are not counted.</p>
+        <p className="mt-2"><FieldBadge name="desiredBookingClass" /> is an upgrade request (with an upgrade
+          priority code), not the class originally booked, so requests never count here. They are counted as
+          upgrade candidates instead.</p>
       </Section>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
         <KV label="Collection"><FieldBadge name="passenger_list" /></KV>
-        <KV label="Fields"><FieldBadge name="passengers[].bookingClass" /> and <FieldBadge name="passengers[].desiredBookingClass" /></KV>
-        <KV label="Sabre Source">GetPassengerListRS → BookingClass and DesiredBookingClass</KV>
+        <KV label="Fields"><FieldBadge name="passengers[].bookingClass" /> and <FieldBadge name="passengers[].cabin" /></KV>
+        <KV label="Sabre Source">GetPassengerListRS → BookingClass and Cabin</KV>
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <CodeBlock>{`bizClasses = {J, C, D, I, R}
-for each passenger:
-  if desired != actual:
+for each passenger with cabin in {J, Y}:
+  booked = business if bookingClass in bizClasses
+           else economy
+  held = business if cabin == J else economy
+  if booked != held:
     mismatch += 1
-    if actual in bizClasses
-       AND desired not in bizClasses:
-        upgrade += 1
-    elif desired in bizClasses
-         AND actual not in bizClasses:
-        downgrade += 1`}</CodeBlock>
+    if held == business: upgrade += 1
+    else: downgrade += 1`}</CodeBlock>
       </Section>
     </div>
   );

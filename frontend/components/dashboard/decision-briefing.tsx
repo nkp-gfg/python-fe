@@ -158,7 +158,7 @@ function generateDecisions(
       severity: "info",
       title: "Class Mismatch Detected",
       metric: `${insights.classMismatch.upgrades} up, ${insights.classMismatch.downgrades} down`,
-      description: `${insights.classMismatch.upgrades} passengers seated above their booked class, ${insights.classMismatch.downgrades} below.`,
+      description: `${insights.classMismatch.upgrades} passengers held in a cabin above their booked class, ${insights.classMismatch.downgrades} below.`,
       action: insights.classMismatch.downgrades > 0
         ? "Prioritize re-seating downgraded passengers. Consider complimentary upgrade offers for goodwill."
         : "Verify upgrade authorization. Revenue Integrity may need to audit these.",
@@ -553,7 +553,7 @@ function RevenueOpportunities({ insights, noShows, total }: { insights: FlightIn
       ops.push({
         label: "Upgrade Recovery",
         value: `${insights.classMismatch.downgrades} pax`,
-        detail: "Passengers downgraded from booked class — offer complimentary upgrade if J has availability",
+        detail: "Passengers held in a cabin below their booked class — offer complimentary upgrade if J has availability",
         accent: "text-amber-500",
       });
     }
