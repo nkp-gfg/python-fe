@@ -1425,6 +1425,7 @@ export interface AuditAlert {
   message: string;
   pnr?: string;
   passengerName?: string;
+  passengerId?: string;
   details?: Record<string, unknown>;
 }
 
@@ -1436,7 +1437,10 @@ export interface AuditResponse {
   alerts: AuditAlert[];
   summary: Record<AuditSeverity, number>;
   totalAlerts: number;
+  /** Rule ids per traveler, keyed by passengerAlertKey() (locator + traveler identity). */
   passengerAlerts: Record<string, string[]>;
+  /** Rule ids about a whole booking (e.g. party size), keyed by record locator. */
+  bookingAlerts: Record<string, string[]>;
 }
 
 // ─── Phase Journey types ──────────────────────────────────────────

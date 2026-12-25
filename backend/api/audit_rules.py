@@ -20,7 +20,8 @@ WARNING = "warning"
 INFO = "info"
 
 
-def _alert(rule_id, severity, message, pnr=None, passenger_name=None, details=None):
+def _alert(rule_id, severity, message, pnr=None, passenger_name=None, details=None,
+           passenger_id=None):
     """Create an audit alert dict."""
     alert = {
         "ruleId": rule_id,
@@ -31,6 +32,8 @@ def _alert(rule_id, severity, message, pnr=None, passenger_name=None, details=No
         alert["pnr"] = pnr
     if passenger_name:
         alert["passengerName"] = passenger_name
+    if passenger_id:
+        alert["passengerId"] = passenger_id
     if details:
         alert["details"] = details
     return alert
@@ -38,6 +41,20 @@ def _alert(rule_id, severity, message, pnr=None, passenger_name=None, details=No
 
 def _pax_name(p):
     return f"{p.get('lastName', '')}/{p.get('firstName', '')}".strip("/")
+
+
+def passenger_alert_key(pnr, passenger_id=None, passenger_name=None):
+    """
+    Key for the per-passenger alert index.
+
+    Several travelers can share one record locator, so the key must also
+    carry the traveler's identity. Mirrored by passengerAlertKey() in
+    frontend/lib/utils.ts.
+    """
+    ident = passenger_id or passenger_name
+    if not ident:
+        return None
+    return f"{pnr or ''}|{ident}"
 
 
 # ── Individual Rule Functions ─────────────────────────────────────────────
@@ -75,6 +92,7 @@ def rule_desired_upgrade_not_processed(passengers, changes):
                     f"Desired upgrade to {desired} but still in {cabin} cabin (boarded)",
                     pnr=pnr,
                     passenger_name=_pax_name(p),
+                    passenger_id=p.get("passengerId"),
                     details={
                         "currentCabin": cabin,
                         "bookingClass": booking,
@@ -98,6 +116,7 @@ def rule_boarded_without_checkin(passengers):
                 "Passenger boarded without being checked in",
                 pnr=p.get("pnr"),
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
             ))
     return alerts
 
@@ -113,6 +132,7 @@ def rule_boarded_without_boarding_pass(passengers):
                 "Passenger boarded without a boarding pass",
                 pnr=p.get("pnr"),
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
             ))
     return alerts
 
@@ -218,6 +238,7 @@ def rule_boarded_without_docs(passengers):
                     "Boarded passenger missing DOCS (travel document data)",
                     pnr=p.get("pnr"),
                     passenger_name=_pax_name(p),
+                    passenger_id=p.get("passengerId"),
                     details={"editCodes": list(codes)},
                 ))
     return alerts
@@ -234,6 +255,7 @@ def rule_checkedin_without_boarding_pass(passengers):
                 "Checked-in but no boarding pass issued",
                 pnr=p.get("pnr"),
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
             ))
     return alerts
 
@@ -318,6 +340,7 @@ def rule_upgrade_queue_skipped(passengers, changes):
                         f"{_pax_name(upg)} (line {upg_line}, seniority {upg_seniority}) was upgraded",
                         pnr=skipped.get("pnr"),
                         passenger_name=_pax_name(skipped),
+                        passenger_id=skipped.get("passengerId"),
                         details={
                             "skippedLine": skip_line,
                             "skippedSeniority": skip_seniority,
@@ -339,35 +362,35 @@ def rule_informal_cabin_move(passengers, changes):
     was never updated — indicates an informal/unprocessed upgrade.
     """
     alerts = []
-    # PNRs that had cabin change
-    cabin_changed_pnrs = set()
-    # PNRs that had class change
-    class_changed_pnrs = set()
+    # Change records identify a traveler the way the differ does:
+    # (pnr, lastName, firstName). A locator alone can cover several travelers.
+    cabin_changed = set()
+    class_changed = set()
 
     for c in changes:
         ct = c.get("changeType", "")
         pax = c.get("passenger", {})
-        pnr = pax.get("pnr", "")
+        ident = (pax.get("pnr", ""), pax.get("lastName", ""), pax.get("firstName", ""))
         if ct == "CABIN_CHANGE":
-            cabin_changed_pnrs.add(pnr)
+            cabin_changed.add(ident)
         elif ct == "CLASS_CHANGE":
-            class_changed_pnrs.add(pnr)
+            class_changed.add(ident)
 
-    informal = cabin_changed_pnrs - class_changed_pnrs
+    informal = cabin_changed - class_changed
     if not informal:
         return alerts
 
-    pax_by_pnr = {p.get("pnr"): p for p in passengers}
-    for pnr in informal:
-        p = pax_by_pnr.get(pnr)
-        if p:
+    for p in passengers:
+        ident = (p.get("pnr", ""), p.get("lastName", ""), p.get("firstName", ""))
+        if ident in informal:
             alerts.append(_alert(
                 "INFORMAL_CABIN_MOVE",
                 CRITICAL,
                 f"Cabin changed but booking class not updated (cabin={p.get('cabin')}, "
                 f"bookingClass={p.get('bookingClass')})",
-                pnr=pnr,
+                pnr=p.get("pnr"),
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
                 details={
                     "currentCabin": p.get("cabin"),
                     "bookingClass": p.get("bookingClass"),
@@ -405,6 +428,7 @@ def rule_staff_in_premium_no_upgrade(passengers, changes):
                 f"Staff passenger in {p.get('cabin')} cabin with no upgrade event on record",
                 pnr=pnr,
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
                 details={
                     "cabin": p.get("cabin"),
                     "bookingClass": p.get("bookingClass"),
@@ -466,16 +490,23 @@ def run_audit(passenger_doc, reservations_doc, changes_list):
         "info": severity_counts.get(INFO, 0),
     }
 
-    # Build per-passenger alert index (for inline badges)
+    # Build alert indexes for inline badges. Passenger-level alerts are keyed
+    # by locator plus traveler identity; only alerts about the booking as a
+    # whole (no traveler identity) are keyed by locator alone.
     pax_alerts = {}
+    booking_alerts = {}
     for a in all_alerts:
         pnr = a.get("pnr")
-        if pnr:
-            pax_alerts.setdefault(pnr, []).append(a["ruleId"])
+        key = passenger_alert_key(pnr, a.get("passengerId"), a.get("passengerName"))
+        if key:
+            pax_alerts.setdefault(key, []).append(a["ruleId"])
+        elif pnr:
+            booking_alerts.setdefault(pnr, []).append(a["ruleId"])
 
     return {
         "alerts": all_alerts,
         "summary": summary,
         "totalAlerts": len(all_alerts),
         "passengerAlerts": pax_alerts,
+        "bookingAlerts": booking_alerts,
     }

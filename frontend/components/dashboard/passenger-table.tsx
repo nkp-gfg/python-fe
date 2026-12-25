@@ -25,7 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, passengerAlertKey } from "@/lib/utils";
 
 export type FilterCabin = "all" | "Y" | "J";
 export type FilterStatus = "all" | "booked" | "checkedIn" | "boarded";
@@ -655,7 +655,12 @@ export function PassengerTable({
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((p) => (
+              filtered.map((p) => {
+                const alertKey = passengerAlertKey(p);
+                const rowAlertCount =
+                  (alertKey ? auditData?.passengerAlerts?.[alertKey]?.length ?? 0 : 0) +
+                  (p.pnr ? auditData?.bookingAlerts?.[p.pnr]?.length ?? 0 : 0);
+                return (
                 <TableRow
                   key={`${p.pnr}-${p.lastName}-${p.firstName || ""}-${p.seat || "noseat"}`}
                   className={cn(
@@ -682,8 +687,8 @@ export function PassengerTable({
                   <TableCell className="font-mono text-xs">
                     <span className="flex items-center gap-1">
                       {p.pnr}
-                      {auditData?.passengerAlerts?.[p.pnr] && (
-                        <span title={`${auditData.passengerAlerts[p.pnr].length} audit alert(s)`}>
+                      {rowAlertCount > 0 && (
+                        <span title={`${rowAlertCount} audit alert(s)`}>
                           <AlertTriangle className="h-3 w-3 text-amber-500 shrink-0" />
                         </span>
                       )}
@@ -774,7 +779,8 @@ export function PassengerTable({
                     </div>
                   </TableCell>
                 </TableRow>
-              ))
+                );
+              })
             )}
           </TableBody>
         </Table>
