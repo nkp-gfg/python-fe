@@ -31,7 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { aircraftTypeCode, cn } from "@/lib/utils";
 import type { FlightStatusRecord, ClassCounts, SnapshotMeta } from "@/lib/types";
 
 interface StatusHistoryProps {
@@ -125,7 +125,7 @@ function diffRecords(
   if (current.status !== prev.status) ch.status = true;
   if (current.gate !== prev.gate) ch.gate = true;
   if (current.terminal !== prev.terminal) ch.terminal = true;
-  if (current.aircraft?.type !== prev.aircraft?.type || current.aircraft?.registration !== prev.aircraft?.registration) ch.aircraft = true;
+  if (aircraftTypeCode(current.aircraft?.type) !== aircraftTypeCode(prev.aircraft?.type) || current.aircraft?.registration !== prev.aircraft?.registration) ch.aircraft = true;
   if (current.schedule?.scheduledDeparture !== prev.schedule?.scheduledDeparture) ch.std = true;
   if (current.schedule?.estimatedDeparture !== prev.schedule?.estimatedDeparture) ch.etd = true;
   if (current.schedule?.scheduledArrival !== prev.schedule?.scheduledArrival) ch.sta = true;
@@ -254,10 +254,10 @@ function StatusEvolutionCard({
                           Terminal {rec.terminal}
                         </span>
                       )}
-                      {rec.aircraft?.type && (
+                      {aircraftTypeCode(rec.aircraft?.type) && (
                         <span className={cn("flex items-center gap-1", ch.aircraft && changedCls)}>
                           <Plane className="h-3 w-3" />
-                          {rec.aircraft.type}
+                          {aircraftTypeCode(rec.aircraft.type)}
                           {rec.aircraft.registration ? ` (${rec.aircraft.registration})` : ""}
                         </span>
                       )}

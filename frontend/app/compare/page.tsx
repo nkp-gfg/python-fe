@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { fetchFlights, fetchDashboard, fetchFlightTree } from "@/lib/api";
 import type { FlightListItem } from "@/lib/types";
+import { aircraftTypeCode } from "@/lib/utils";
 import { PassengerTree } from "@/components/dashboard/passenger-tree";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -417,7 +418,7 @@ function ComparisonColumn({
           {fs?.aircraft && (
             <div className="flex items-center gap-2 mt-3 text-xs border border-border rounded-md px-3 py-1.5 w-fit">
               <Plane className="h-3.5 w-3.5 text-cyan-400" />
-              <span className="font-semibold">{fs.aircraft.type}</span>
+              <span className="font-semibold">{aircraftTypeCode(fs.aircraft.type)}</span>
               {fs.aircraft.registration && (
                 <span className="text-muted-foreground">
                   · {fs.aircraft.registration}

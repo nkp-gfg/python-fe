@@ -50,6 +50,26 @@ def _combine_datetime(date_val, time_val):
     return ""
 
 
+def _text_and_attr(val, attr):
+    """Split a simpleContent element into (text, attribute) strings.
+
+    xmltodict returns a plain string for ``<E>v</E>`` but a dict
+    (``{"@attr": ..., "#text": ...}``) once the element carries an attribute,
+    so callers that store the value as text must unwrap it here.
+    """
+    if isinstance(val, list):
+        val = val[0] if val else None
+    if isinstance(val, dict):
+        text = val.get("#text")
+        flag = ""
+        for key, attr_val in val.items():
+            if key.startswith("@") and key[1:].rsplit(":", 1)[-1] == attr:
+                flag = attr_val if isinstance(attr_val, str) else ""
+                break
+        return (text if isinstance(text, str) else ""), flag
+    return (val if isinstance(val, str) else ""), ""
+
+
 def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -150,6 +170,9 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
             "nonRevenue": _safe_int(c.get("NonRevenueLocal")),
         }
 
+    aircraft_type, aircraft_change = _text_and_attr(
+        itin.get("AircraftType"), "change")
+
     doc = {
         "airline": airline,
         "flightNumber": flight_number,
@@ -159,7 +182,8 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
         "status": itin.get("FlightStatus", ""),
         "timeToDeparture": _safe_int(itin.get("TimeToDepartureInMinutes")),
         "aircraft": {
-            "type": itin.get("AircraftType", ""),
+            "type": aircraft_type,
+            "change": aircraft_change,
             "registration": itin.get("AircraftRegistration", ""),
             "configNumber": itin.get("AircraftConfigNumber", ""),
             "seatConfig": itin.get("SeatConfig", ""),

@@ -45,7 +45,7 @@ import { useDebounce } from "@/lib/hooks";
 
 import { fetchDashboard, fetchFlightTree, fetchFlights, ingestFlight } from "@/lib/api";
 import type { FlightListItem } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { aircraftTypeCode, cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -1119,7 +1119,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                         </div>
                         <Separator orientation="vertical" className="h-5 hidden md:block" />
                         <div className="hidden md:flex items-center gap-3 text-xs text-muted-foreground">
-                          <span><span className="text-foreground font-medium">{dashboard.flightStatus?.aircraft?.type || dashboard.schedule?.aircraftType || "—"}</span> {(dashboard.flightStatus?.aircraft?.registration) ? `/ ${dashboard.flightStatus.aircraft.registration}` : ""}</span>
+                          <span><span className="text-foreground font-medium">{aircraftTypeCode(dashboard.flightStatus?.aircraft?.type) || dashboard.schedule?.aircraftType || "—"}</span> {(dashboard.flightStatus?.aircraft?.registration) ? `/ ${dashboard.flightStatus.aircraft.registration}` : ""}</span>
                           {/* Schedule with delay indicator */}
                           <ScheduleDelay schedule={dashboard.flightStatus?.schedule} />
                         </div>

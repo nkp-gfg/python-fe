@@ -2,6 +2,8 @@
 
 export interface Aircraft {
   type: string;
+  /** ACS Flight Detail AircraftType change indicator; "" when absent. */
+  change?: string;
   registration: string;
   configNumber?: string;
   seatConfig?: string;
