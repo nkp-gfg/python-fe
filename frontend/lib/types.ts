@@ -1161,8 +1161,8 @@ export interface ActivityFeedResponse {
 
 export interface ProgressDataPoint {
   timestamp: string;
+  /** Running total of events up to and including this point. */
   count: number;
-  cumulativeCount: number;
   passenger?: {
     pnr: string;
     lastName: string;
@@ -1174,15 +1174,12 @@ export interface ProgressSeries {
   current: number;
   total: number;
   percentage: number;
-  data: ProgressDataPoint[];
-  series?: ProgressDataPoint[];
+  series: ProgressDataPoint[];
 }
 
 export interface FlightMilestone {
   timestamp: string;
   status: string;
-  type: string;
-  label: string;
   previousStatus?: string;
 }
 

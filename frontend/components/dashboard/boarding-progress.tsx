@@ -34,17 +34,25 @@ function formatTime(ts: string): string {
   });
 }
 
+function latestCount(series: ProgressDataPoint[]): number {
+  return series.reduce((max, point) => Math.max(max, Number(point.count) || 0), 0);
+}
+
 function MilestoneItem({ milestone }: { milestone: FlightMilestone }) {
+  const status = (milestone.status ?? "").toUpperCase();
   return (
     <div className="flex items-center gap-2">
       <div className={cn(
         "h-2 w-2 rounded-full",
-        milestone.type === "departure" ? "bg-purple-500" :
-        milestone.type === "boarding_start" ? "bg-indigo-500" :
-        milestone.type === "boarding_complete" ? "bg-emerald-500" :
+        status.includes("DEPART") ? "bg-purple-500" :
+        status.includes("BOARD") ? "bg-indigo-500" :
+        status.includes("CLOSE") ? "bg-emerald-500" :
         "bg-slate-500"
       )} />
-      <span className="text-xs text-muted-foreground">{milestone.label}</span>
+      <span className="text-xs text-muted-foreground">
+        {milestone.previousStatus ? `${milestone.previousStatus} → ` : ""}
+        {milestone.status ?? "Status change"}
+      </span>
       <span className="text-xs font-mono">{formatTime(milestone.timestamp)}</span>
     </div>
   );
@@ -69,7 +77,7 @@ function ProgressChart({
       const existing = points.get(point.timestamp);
       points.set(point.timestamp, {
         timestamp: point.timestamp,
-        checkedIn: point.cumulativeCount,
+        checkedIn: point.count,
         boarded: existing?.boarded ?? 0,
       });
     });
@@ -79,7 +87,7 @@ function ProgressChart({
       points.set(point.timestamp, {
         timestamp: point.timestamp,
         checkedIn: existing?.checkedIn ?? 0,
-        boarded: point.cumulativeCount,
+        boarded: point.count,
       });
     });
 
@@ -111,8 +119,8 @@ function ProgressChart({
   }
 
   // Calculate current counts
-  const currentCheckins = checkinSeries[checkinSeries.length - 1]?.cumulativeCount || 0;
-  const currentBoarded = boardingSeries[boardingSeries.length - 1]?.cumulativeCount || 0;
+  const currentCheckins = latestCount(checkinSeries);
+  const currentBoarded = latestCount(boardingSeries);
 
   const checkinPct = totalPassengers > 0 ? (currentCheckins / totalPassengers) * 100 : 0;
   const boardingPct = totalPassengers > 0 ? (currentBoarded / totalPassengers) * 100 : 0;
@@ -165,12 +173,9 @@ function ProgressChart({
 }
 
 function QuickStats({ data }: { data: BoardingProgressResponse }) {
-  const checkins = data.checkinProgress?.data || [];
-  const boardings = data.boardingProgress?.data || [];
-  
-  const totalCheckedIn = checkins.length > 0 ? (checkins[checkins.length - 1]?.cumulativeCount || 0) : 0;
-  const totalBoarded = boardings.length > 0 ? (boardings[boardings.length - 1]?.cumulativeCount || 0) : 0;
-  const notCheckedIn = data.totalPassengers - totalCheckedIn;
+  const totalCheckedIn = latestCount(data.checkinProgress?.series ?? []);
+  const totalBoarded = latestCount(data.boardingProgress?.series ?? []);
+  const notCheckedIn = Math.max(data.totalPassengers - totalCheckedIn, 0);
 
   return (
     <div className="grid grid-cols-4 gap-2 mb-4">
@@ -266,8 +271,8 @@ export function BoardingProgress({
 
         {/* Progress Chart */}
         <ProgressChart 
-          checkinSeries={data.checkinProgress?.data ?? []}
-          boardingSeries={data.boardingProgress?.data ?? []}
+          checkinSeries={data.checkinProgress?.series ?? []}
+          boardingSeries={data.boardingProgress?.series ?? []}
           totalPassengers={data.totalPassengers}
         />
 
@@ -275,9 +280,9 @@ export function BoardingProgress({
         {(data.milestones ?? []).length > 0 && (
           <div className="mt-4 pt-4 border-t space-y-2">
             <span className="text-xs font-medium text-muted-foreground uppercase">Milestones</span>
-            {data.milestones.map((m) => (
+            {data.milestones.map((m, i) => (
               <MilestoneItem 
-                key={`${m.type}-${m.timestamp}`}
+                key={`${m.status}-${m.timestamp}-${i}`}
                 milestone={m}
               />
             ))}
