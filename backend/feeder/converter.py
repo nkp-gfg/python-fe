@@ -50,6 +50,30 @@ def _combine_datetime(date_val, time_val):
     return ""
 
 
+def _text(val):
+    if isinstance(val, dict):
+        val = val.get("#text", "")
+    if val is None:
+        return ""
+    return str(val).strip()
+
+
+def _segment_point_of_sale(air):
+    """Selling CRS / agency identity from a Trip Search air segment's Pos."""
+    pos = air.get("Pos")
+    if isinstance(pos, list):
+        pos = next((p for p in pos if isinstance(p, dict)), {})
+    if not isinstance(pos, dict):
+        pos = {}
+    return {
+        "crsCode": _text(pos.get("CrsCode")),
+        "iataNumber": _text(pos.get("IataNumber")),
+        "agencyCityCode": _text(pos.get("AgencyCityCode")),
+        "countryCode": _text(pos.get("CountryCode")),
+        "dutyCode": _text(pos.get("DutyCode")),
+    }
+
+
 def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -574,6 +598,7 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                     "outboundConnection": str(air.get("outboundConnection", "false")).lower() == "true",
                     "marriageGroup": marriage_group,
                     "eTicket": str(air.get("Eticket", "false")).lower() == "true",
+                    "pointOfSale": _segment_point_of_sale(air),
                 })
 
         # Tickets

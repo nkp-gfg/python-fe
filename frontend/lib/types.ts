@@ -875,6 +875,13 @@ export interface ReservationSegment {
   outboundConnection?: string;
   marriageGroup?: string;
   eTicket?: boolean;
+  pointOfSale?: {
+    crsCode: string;
+    iataNumber: string;
+    agencyCityCode: string;
+    countryCode: string;
+    dutyCode: string;
+  };
 }
 
 export interface SsrRequest {
