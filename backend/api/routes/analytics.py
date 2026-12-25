@@ -88,19 +88,56 @@ def _run_network_analytics(date_from: str, date_to: str,
     cm = _change_match(date_from, date_to, origin, flight_number, destination)
 
     # ── 1. Network Overview KPIs ──────────────────────────────────────────
+    # A route is an origin/destination city pair. Destination is not stored on
+    # flights, so take it from the latest passenger_list for each departure.
     overview_pipeline = [
         {"$match": fm},
+        {"$lookup": {
+            "from": "passenger_list",
+            "let": {
+                "fn": "$flightNumber",
+                "orig": "$origin",
+                "dep": "$departureDate",
+            },
+            "pipeline": [
+                {"$match": {"$expr": {"$and": [
+                    {"$eq": ["$flightNumber", "$$fn"]},
+                    {"$eq": ["$origin", "$$orig"]},
+                    {"$eq": ["$departureDate", "$$dep"]},
+                ]}}},
+                {"$sort": {"fetchedAt": -1}},
+                {"$limit": 1},
+                {"$project": {"destination": 1, "_id": 0}},
+            ],
+            "as": "pax",
+        }},
+        {"$addFields": {
+            "routeDestination": {
+                "$ifNull": [{"$arrayElemAt": ["$pax.destination", 0]}, ""],
+            },
+        }},
         {"$group": {
             "_id": None,
             "totalFlights": {"$sum": 1},
-            "uniqueFlightNumbers": {"$addToSet": "$flightNumber"},
+            "routes": {"$addToSet": {
+                "origin": "$origin",
+                "destination": "$routeDestination",
+            }},
             "uniqueOrigins": {"$addToSet": "$origin"},
             "dates": {"$addToSet": "$departureDate"},
         }},
         {"$project": {
             "_id": 0,
             "totalFlights": 1,
-            "uniqueRoutes": {"$size": "$uniqueFlightNumbers"},
+            "uniqueRoutes": {"$size": {"$filter": {
+                "input": "$routes",
+                "as": "r",
+                "cond": {"$and": [
+                    {"$not": [{"$in": ["$$r.origin", [None, ""]]}]},
+                    {"$not": [{"$in": ["$$r.destination", [None, ""]]}]},
+                ] + ([{"$eq": ["$$r.destination", destination]}]
+                     if destination else [])},
+            }}},
             "uniqueStations": {"$size": "$uniqueOrigins"},
             "daysTracked": {"$size": "$dates"},
         }},
