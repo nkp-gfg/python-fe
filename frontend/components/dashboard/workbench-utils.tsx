@@ -7,6 +7,16 @@ export type FlightSelection = {
   date: string;
 };
 
+/**
+ * A flight number alone is not one departure: the same number is stored once
+ * per origin and date, so reads need all three to avoid mixing departures.
+ */
+export function isCompleteSelection(
+  selection: FlightSelection | null | undefined,
+): selection is FlightSelection {
+  return Boolean(selection?.flightNumber && selection.origin && selection.date);
+}
+
 /** Tab keys used in the vertical navigation rail and tab content */
 export type WorkbenchTab =
   | "overview"

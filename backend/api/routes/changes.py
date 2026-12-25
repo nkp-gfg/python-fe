@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
-from backend.api.validators import validate_date, validate_origin
+from backend.api.validators import require_departure, validate_date
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["changes"])
@@ -21,11 +21,9 @@ def _find_snapshot_as_of(db, flight_number, origin, date, snapshot_type, sequenc
         "flightNumber": flight_number,
         "snapshotType": snapshot_type,
         "sequenceNumber": {"$lte": sequence},
+        "origin": origin,
+        "departureDate": date,
     }
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
     return db["snapshots"].find_one(query, sort=[("sequenceNumber", -1)])
 
 
@@ -33,11 +31,9 @@ def _find_latest_snapshot(db, flight_number, origin, date, snapshot_type):
     query = {
         "flightNumber": flight_number,
         "snapshotType": snapshot_type,
+        "origin": origin,
+        "departureDate": date,
     }
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
     return db["snapshots"].find_one(query, sort=[("sequenceNumber", -1)])
 
 
@@ -100,21 +96,17 @@ def _delta_dict(selected, latest):
 @router.get("/{flight_number}/changes")
 def get_changes(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
     change_type: str = Query(
         None, description="Filter by change type (e.g. BOARDED, CHECKED_IN)"),
     limit: int = Query(100, ge=1, le=1000),
 ):
     """Get detected changes for a flight, newest first."""
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
     if change_type:
         query["changeType"] = change_type
 
@@ -131,18 +123,14 @@ def get_changes(
 @router.get("/{flight_number}/changes/summary")
 def get_changes_summary(
     flight_number: str,
-    origin: str = Query(None),
-    date: str = Query(None),
+    origin: str = Query(...),
+    date: str = Query(...),
 ):
     """Get a summary of change counts by type for a flight."""
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
-    match = {"flightNumber": flight_number}
-    if origin:
-        match["origin"] = origin
-    if date:
-        match["departureDate"] = date
+    match = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     counts = {}
     for doc in db["changes"].find(match, {"changeType": 1}):
@@ -161,21 +149,17 @@ def get_changes_summary(
 @router.get("/{flight_number}/snapshots")
 def get_snapshots(
     flight_number: str,
-    origin: str = Query(None),
-    date: str = Query(None),
+    origin: str = Query(...),
+    date: str = Query(...),
     snapshot_type: str = Query(
         None, description="flight_status, passenger_list, or reservations"),
     limit: int = Query(20, ge=1, le=100),
 ):
     """List snapshot metadata for a flight (without full data)."""
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
     if snapshot_type:
         query["snapshotType"] = snapshot_type
 
@@ -197,12 +181,11 @@ def get_snapshots(
 def compare_snapshot_against_latest(
     flight_number: str,
     snapshot_sequence: int = Query(..., ge=1),
-    origin: str = Query(None),
-    date: str = Query(None),
+    origin: str = Query(...),
+    date: str = Query(...),
 ):
     """Compare selected sequence against latest snapshots for key data types."""
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
 
     snapshot_types = ["flight_status", "passenger_list", "reservations"]
@@ -254,12 +237,11 @@ def compare_snapshot_against_latest(
 def restore_snapshot_version(
     flight_number: str,
     snapshot_sequence: int,
-    origin: str = Query(None),
-    date: str = Query(None),
+    origin: str = Query(...),
+    date: str = Query(...),
 ):
     """Restore selected snapshot version by writing it as newest legacy documents."""
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     if snapshot_sequence < 1:
         raise HTTPException(
             status_code=400, detail="snapshot_sequence must be >= 1")
@@ -313,15 +295,15 @@ def restore_snapshot_version(
 def get_passenger_changes(
     flight_number: str,
     pnr: str,
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
     limit: int = Query(100, ge=1, le=1000),
 ):
     """Get all changes for a specific passenger by PNR."""
-    validate_date(date)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number, "passenger.pnr": pnr}
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number, "passenger.pnr": pnr,
+             "origin": origin, "departureDate": date}
 
     cursor = db["changes"].find(query).sort("detectedAt", -1).limit(limit)
     results = []
@@ -338,8 +320,8 @@ def get_passenger_changes(
 def get_passenger_timeline(
     flight_number: str,
     pnr: str,
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
-    origin: str = Query(None, description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
 ):
     """
     Get a formatted timeline of all events for a passenger.
@@ -347,16 +329,12 @@ def get_passenger_timeline(
     Combines change records into a chronological timeline with event 
     categories and human-readable descriptions.
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
 
     # Get all changes for this passenger
-    query = {"flightNumber": flight_number, "passenger.pnr": pnr}
-    if date:
-        query["departureDate"] = date
-    if origin:
-        query["origin"] = origin
+    query = {"flightNumber": flight_number, "passenger.pnr": pnr,
+             "origin": origin, "departureDate": date}
 
     cursor = db["changes"].find(query).sort("detectedAt", 1)  # Chronological
     changes = list(cursor)
@@ -546,16 +524,14 @@ def _describe_event(change: dict) -> str:
 
 
 def _get_current_passenger_state(db, flight_number: str, pnr: str,
-                                 date: str = None, origin: str = None) -> dict:
+                                 date: str, origin: str) -> dict:
     """Get current passenger state from latest snapshot."""
     query = {
         "flightNumber": flight_number,
         "snapshotType": "passenger_list",
+        "origin": origin,
+        "departureDate": date,
     }
-    if date:
-        query["departureDate"] = date
-    if origin:
-        query["origin"] = origin
 
     # Get latest snapshot
     snapshot = db["snapshots"].find_one(
@@ -587,8 +563,8 @@ def _get_current_passenger_state(db, flight_number: str, pnr: str,
 @router.get("/{flight_number}/timeline")
 def get_flight_timeline(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
 ):
     """
     Get a comprehensive timeline of all flight events.
@@ -596,16 +572,12 @@ def get_flight_timeline(
     Combines flight status changes, passenger events, and operational updates
     into a chronological feed showing the flight's lifecycle.
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
 
     # Build query
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     # Get all changes for this flight
     changes = list(db["changes"].find(query).sort("detectedAt", 1))
@@ -775,23 +747,19 @@ def get_activity_feed(
 @router.get("/{flight_number}/boarding-progress")
 def get_boarding_progress(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
 ):
     """
     Get check-in and boarding progress over time.
     
     Returns time-series data for charting the boarding curve.
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
 
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     # Get check-in and boarding events
     checkin_query = {**query, "changeType": "CHECKED_IN"}
@@ -870,23 +838,19 @@ def get_boarding_progress(
 @router.get("/{flight_number}/passengers/history-badges")
 def get_passengers_history_badges(
     flight_number: str,
-    origin: str = Query(None),
-    date: str = Query(None),
+    origin: str = Query(...),
+    date: str = Query(...),
 ):
     """
     Get a summary of change counts per passenger for badge display.
     
     Returns PNR -> change count map for showing indicators in passenger list.
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
 
-    query = {"flightNumber": flight_number, "passenger.pnr": {"$exists": True}}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number, "passenger.pnr": {"$exists": True},
+             "origin": origin, "departureDate": date}
 
     UPGRADE_TYPES = {"CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"}
     badges = {}

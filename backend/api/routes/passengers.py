@@ -4,7 +4,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
-from backend.api.validators import validate_date, validate_origin
+from backend.api.validators import require_departure
 from backend.sabre.client import SabreClient, SabreError
 from backend.feeder.converter import convert_passenger_data
 
@@ -19,7 +19,7 @@ def _strip_id(doc):
     return doc
 
 
-def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_sequence=None):
+def _build_nationality_lookup(db, flight_number, date, origin, snapshot_sequence=None):
     """Build PNR+lastName → {nationality, specialMeal, wheelchairCode, ffTier...} lookup from reservations."""
     if snapshot_sequence:
         res_doc = get_snapshot_data_as_of(
@@ -31,9 +31,8 @@ def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_seq
             departure_date=date,
         )
     else:
-        res_query = {"flightNumber": flight_number}
-        if date:
-            res_query["departureDate"] = date
+        res_query = {"flightNumber": flight_number,
+                     "departureAirport": origin, "departureDate": date}
         res_doc = db["reservations"].find_one(
             res_query, sort=[("fetchedAt", -1)])
     lookup = {}
@@ -69,8 +68,8 @@ def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_seq
 @router.get("/{flight_number}/passengers")
 def get_passengers(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
     snapshot_sequence: int = Query(
         None,
         ge=1,
@@ -78,14 +77,10 @@ def get_passengers(
     ),
 ):
     """Get the latest passenger list for a flight."""
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     if snapshot_sequence:
         doc = get_snapshot_data_as_of(
@@ -132,18 +127,14 @@ def get_passengers(
 @router.get("/{flight_number}/passengers/summary")
 def get_passenger_summary(
     flight_number: str,
-    origin: str = Query(None),
-    date: str = Query(None),
+    origin: str = Query(...),
+    date: str = Query(...),
 ):
     """Get a summary of passenger counts (checked-in, boarded, revenue, etc.)."""
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
     if not doc:
@@ -186,8 +177,8 @@ def get_passenger_summary(
 @router.get("/{flight_number}/passengers/standby-list")
 def get_standby_list(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
     snapshot_sequence: int = Query(
         None,
         ge=1,
@@ -204,14 +195,10 @@ def get_standby_list(
 
     Only passengers who are NOT yet checked-in are included (pending clearance).
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     if snapshot_sequence:
         doc = get_snapshot_data_as_of(
@@ -296,8 +283,8 @@ def get_standby_list(
 @router.get("/{flight_number}/passengers/groups")
 def get_group_bookings(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
     snapshot_sequence: int = Query(None, ge=1),
 ):
     """Get all group bookings for a flight with per-group details.
@@ -306,14 +293,10 @@ def get_group_bookings(
     PNR, member count, cabin, and the list of individual group members.
     Unnamed group members (Sabre placeholder "PAX") are flagged explicitly.
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     if snapshot_sequence:
         doc = get_snapshot_data_as_of(
@@ -451,14 +434,14 @@ def get_group_bookings(
 def get_passenger_by_pnr(
     flight_number: str,
     pnr: str,
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
 ):
     """Find a specific passenger by PNR locator within a flight."""
-    validate_date(date)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number, "passengers.pnr": pnr}
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number, "passengers.pnr": pnr,
+             "origin": origin, "departureDate": date}
 
     doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
     if not doc:
@@ -491,13 +474,11 @@ def get_passenger_detail(
     Requires the passenger's PNR. Looks up the last name from the
     stored passenger list automatically.
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
     # Look up last name from stored passenger list
-    query = {"flightNumber": flight_number, "passengers.pnr": pnr}
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number, "passengers.pnr": pnr,
+             "origin": origin, "departureDate": date}
     pl_doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
     if not pl_doc:
         raise HTTPException(

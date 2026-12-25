@@ -27,6 +27,22 @@ def validate_origin(value: str | None) -> None:
         )
 
 
+def require_departure(origin: str | None, date: str | None) -> None:
+    """Raise 400 unless both departure airport and date are given and valid.
+
+    The same flight number is stored once per (origin, departureDate), so a
+    read that leaves either out can combine documents from different
+    departures.
+    """
+    if not origin or not date:
+        raise HTTPException(
+            status_code=400,
+            detail="origin and date are required to identify the departure",
+        )
+    validate_origin(origin)
+    validate_date(date)
+
+
 def validate_flight_number(value: str) -> None:
     """Raise 400 if flight number is not 1-5 digits."""
     if not _FLIGHT_NUMBER_RE.match(value):

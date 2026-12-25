@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
-from backend.api.validators import validate_date, validate_origin
+from backend.api.validators import require_departure, validate_date
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["flights"])
@@ -1495,7 +1495,7 @@ def _latest_per_flight_agg(match: dict, extra_project: dict | None = None):
 
 
 def _latest_schedule_agg(match: dict):
-    """Aggregation for schedules keyed by (airline, flightNumber, departureDate)."""
+    """Aggregation for schedules keyed by (airline, flightNumber, origin, departureDate)."""
     pipeline = []
     if match:
         pipeline.append({"$match": match})
@@ -1505,6 +1505,7 @@ def _latest_schedule_agg(match: dict):
             "_id": {
                 "airline": {"$ifNull": ["$airline", "GF"]},
                 "flightNumber": "$flightNumber",
+                "origin": {"$ifNull": ["$origin", ""]},
                 "departureDate": {"$ifNull": ["$departureDate", ""]},
             },
             "doc": {"$first": "$$ROOT"},
@@ -1719,7 +1720,7 @@ def list_flights(
         pipeline = _latest_schedule_agg(match)
         return {
             (d["_id"]["airline"], d["_id"]["flightNumber"],
-             d["_id"]["departureDate"]): d["doc"]
+             d["_id"]["origin"], d["_id"]["departureDate"]): d["doc"]
             for d in db["flight_schedules"].aggregate(pipeline, allowDiskUse=True)
         }
 
@@ -1754,8 +1755,7 @@ def list_flights(
         passenger_doc = passenger_by_key.get(key)
         summary = _summarize_flight_for_list_fast(r, passenger_doc)
 
-        sched_key = (airline, fn, dep_date)
-        schedule_data = schedule_by_key.get(sched_key)
+        schedule_data = schedule_by_key.get(key)
         sched_info = None
         if schedule_data:
             sched_info = {
@@ -1907,68 +1907,58 @@ def _compute_transitions(prev_passengers, curr_passengers):
 
 
 def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_sequence=None):
-    """Fetch all dashboard data in parallel using ThreadPoolExecutor."""
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    """Fetch all dashboard data in parallel using ThreadPoolExecutor.
 
-    res_query = {"flightNumber": flight_number}
-    if origin:
-        res_query["departureAirport"] = origin
-    if date:
-        res_query["departureDate"] = date
-
-    report_query = {"flightNumber": flight_number}
-    if origin:
-        report_query["origin"] = origin
-    if date:
-        report_query["departureDate"] = date
-
-    sched_query = {"flightNumber": flight_number}
-    if date:
-        sched_query["departureDate"] = date
-
-    change_match = {"flightNumber": flight_number}
-    if origin:
-        change_match["origin"] = origin
-    if date:
-        change_match["departureDate"] = date
+    Every collection is filtered on the same (origin, departureDate) so the
+    response never combines documents from different departures.
+    """
+    require_departure(origin, date)
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
+    res_query = {"flightNumber": flight_number,
+                 "departureAirport": origin, "departureDate": date}
 
     results = {}
 
+    def _snapshot(snapshot_type):
+        return get_snapshot_data_as_of(
+            db,
+            flight_number=flight_number,
+            snapshot_type=snapshot_type,
+            snapshot_sequence=snapshot_sequence,
+            origin=origin,
+            departure_date=date,
+        )
+
     def fetch_flight_status():
         if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "flight_status", snapshot_sequence, origin, date)
+            return _snapshot("flight_status")
         doc = db["flight_status"].find_one(query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
     def fetch_passenger_list():
         if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "passenger_list", snapshot_sequence, origin, date)
+            return _snapshot("passenger_list")
         doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
     def fetch_reservations():
         if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "reservations", snapshot_sequence, origin, date)
+            return _snapshot("reservations")
         doc = db["reservations"].find_one(res_query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
     def fetch_trip_reports():
-        doc = db["trip_reports"].find_one(
-            report_query, sort=[("fetchedAt", -1)])
+        doc = db["trip_reports"].find_one(query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
     def fetch_schedule():
-        doc = db["flight_schedules"].find_one(
-            sched_query, sort=[("fetchedAt", -1)])
+        doc = db["flight_schedules"].find_one(query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
     def fetch_change_summary():
         counts = {}
-        for doc in db["changes"].find(change_match, {"changeType": 1}):
+        for doc in db["changes"].find(query, {"changeType": 1}):
             ct = doc.get("changeType")
             if ct:
                 counts[ct] = counts.get(ct, 0) + 1
@@ -1976,13 +1966,7 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
 
     def fetch_flight_meta():
         """Fetch flight-level metadata (e.g. flightSequenceNumber) from the flights collection."""
-        fq = {"flightNumber": flight_number}
-        if origin:
-            fq["origin"] = origin
-        if date:
-            fq["departureDate"] = date
-        doc = db["flights"].find_one(fq, {"flightSequenceNumber": 1})
-        return doc
+        return db["flights"].find_one(query, {"flightSequenceNumber": 1})
 
     # Run all queries in parallel
     with ThreadPoolExecutor(max_workers=7) as executor:
@@ -2009,8 +1993,8 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
 @router.get("/{flight_number}/dashboard")
 def get_flight_dashboard(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
     snapshot_sequence: int = Query(
         None,
         ge=1,
@@ -2021,8 +2005,7 @@ def get_flight_dashboard(
     Combined dashboard endpoint — returns flight status + deep passenger
     analysis in a single response for the frontend dashboard view.
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
 
     # Check cache first
     cache_key = _get_cache_key(flight_number, origin, date, snapshot_sequence)
@@ -2065,8 +2048,8 @@ def get_flight_dashboard(
 @router.get("/{flight_number}/tree")
 def get_flight_tree(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
     snapshot_sequence: int = Query(
         None,
         ge=1,
@@ -2074,8 +2057,7 @@ def get_flight_tree(
     ),
 ):
     """Return a dedicated tree payload for the selected flight."""
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
 
     # Tree uses same cache as dashboard
     cache_key = _get_cache_key(flight_number, origin, date, snapshot_sequence)
@@ -2121,8 +2103,8 @@ def get_flight_tree(
 @router.get("/{flight_number}/status")
 def get_flight_status(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code (e.g. LHR)"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code (e.g. LHR)"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
     snapshot_sequence: int = Query(
         None,
         ge=1,
@@ -2130,17 +2112,12 @@ def get_flight_status(
     ),
 ):
     """
-    Get the latest flight status for a flight.
-    Optionally filter by origin and/or date.
+    Get the latest flight status for one departure (origin + date).
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     if snapshot_sequence:
         doc = get_snapshot_data_as_of(
@@ -2161,19 +2138,15 @@ def get_flight_status(
 @router.get("/{flight_number}/status/history")
 def get_flight_status_history(
     flight_number: str,
-    origin: str = Query(None),
-    date: str = Query(None),
+    origin: str = Query(...),
+    date: str = Query(...),
     limit: int = Query(20, ge=1, le=100),
 ):
     """Get historical flight status snapshots (newest first)."""
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     cursor = db["flight_status"].find(query).sort("fetchedAt", -1).limit(limit)
     return [_strip_id(doc) for doc in cursor]
@@ -2182,8 +2155,8 @@ def get_flight_status_history(
 @router.get("/{flight_number}/phase-journey")
 def get_phase_journey(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
 ):
     """Return per-phase passenger snapshots and inter-phase transition flows.
 
@@ -2192,8 +2165,7 @@ def get_phase_journey(
     a deep passenger analysis on the first snapshot captured in each phase.
     Also computes Sankey-style transition flows between consecutive phases.
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
 
     db = get_db()
 
@@ -2201,11 +2173,9 @@ def get_phase_journey(
     snap_query = {
         "flightNumber": flight_number,
         "snapshotType": "passenger_list",
+        "origin": origin,
+        "departureDate": date,
     }
-    if origin:
-        snap_query["origin"] = origin
-    if date:
-        snap_query["departureDate"] = date
 
     pl_snaps = list(
         db["snapshots"]
@@ -2223,11 +2193,8 @@ def get_phase_journey(
     )
 
     # ── 3. Also fetch the reservations doc for gender lookup ──────
-    res_query = {"flightNumber": flight_number}
-    if origin:
-        res_query["departureAirport"] = origin
-    if date:
-        res_query["departureDate"] = date
+    res_query = {"flightNumber": flight_number,
+                 "departureAirport": origin, "departureDate": date}
     reservation_doc = db["reservations"].find_one(
         res_query, sort=[("fetchedAt", -1)])
     gender_lookup = _build_gender_lookup(
@@ -2288,11 +2255,8 @@ def get_phase_journey(
     # If we have zero PL snapshots but do have current data, use it as a single phase
     if not phase_snapshots:
         # Fall back to current passenger_list
-        query = {"flightNumber": flight_number}
-        if origin:
-            query["origin"] = origin
-        if date:
-            query["departureDate"] = date
+        query = {"flightNumber": flight_number,
+                 "origin": origin, "departureDate": date}
         current_pl = db["passenger_list"].find_one(
             query, sort=[("fetchedAt", -1)])
         current_fs = db["flight_status"].find_one(
