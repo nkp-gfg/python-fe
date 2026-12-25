@@ -54,7 +54,7 @@ Normalized output of `convert_flight_status()`:
 | `gate`, `terminal` | string | Gate/terminal assignment |
 | `boarding` | object | Boarding time info |
 | `legs` | array | Route legs |
-| `passengerCounts` | object | Per-class: authorized, booked, available, thru, local, onBoard, boardingPasses, meals, revenue, nonRevenue |
+| `passengerCounts` | object | Per-class: authorized, booked, available, thru, local, paperTicket, electronicTicket, onBoard, boardingPasses, meals, revenue, nonRevenue |
 | `jumpSeat` | object | `{cockpit, cabin}` counts |
 | `remarks`, `freeTextRemarks` | array | Flight remarks |
 | `codeshareInfo` | array | Codeshare details |

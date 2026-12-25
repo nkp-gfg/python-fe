@@ -143,6 +143,8 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
             "available": _safe_int(c.get("Available")),
             "thru": _safe_int(c.get("Thru")),
             "local": _safe_int(c.get("Local")),
+            "paperTicket": _safe_int(c.get("PaperTicket")),
+            "electronicTicket": _safe_int(c.get("ElectronicTicket")),
             "onBoard": _safe_int(c.get("TotalOnBoard")),
             "boardingPasses": _safe_int(c.get("TotalBoardingPassIssued")),
             "meals": _safe_int(c.get("Meals")),

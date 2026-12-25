@@ -90,15 +90,30 @@ function fmtTime(v: string | undefined): string {
   return v || "—";
 }
 
-function totalPax(counts: Record<string, ClassCounts> | undefined): { booked: number; onBoard: number; bp: number } {
-  if (!counts) return { booked: 0, onBoard: 0, bp: 0 };
+interface PaxTotals {
+  booked: number;
+  onBoard: number;
+  bp: number;
+  paper: number | null;
+  electronic: number | null;
+}
+
+function totalPax(counts: Record<string, ClassCounts> | undefined): PaxTotals {
+  if (!counts) return { booked: 0, onBoard: 0, bp: 0, paper: null, electronic: null };
   let booked = 0, onBoard = 0, bp = 0;
+  let paper: number | null = null, electronic: number | null = null;
   for (const c of Object.values(counts)) {
     booked += c.booked ?? 0;
     onBoard += c.onBoard ?? 0;
     bp += c.boardingPasses ?? 0;
+    if (typeof c.paperTicket === "number") paper = (paper ?? 0) + c.paperTicket;
+    if (typeof c.electronicTicket === "number") electronic = (electronic ?? 0) + c.electronicTicket;
   }
-  return { booked, onBoard, bp };
+  return { booked, onBoard, bp, paper, electronic };
+}
+
+function fmtCount(v: number | null | undefined): string {
+  return typeof v === "number" ? String(v) : "—";
 }
 
 /** Compute which fields changed between current and the *previous* (older) record. */
@@ -114,6 +129,11 @@ interface ChangedFields {
   boarding?: boolean;
   paxBooked?: boolean;
   paxOnBoard?: boolean;
+  paxTickets?: boolean;
+}
+
+function ticketCountChanged(cur: number | null, prev: number | null): boolean {
+  return cur !== null && prev !== null && cur !== prev;
 }
 
 function diffRecords(
@@ -135,6 +155,12 @@ function diffRecords(
   const prevPax = totalPax(prev.passengerCounts);
   if (curPax.booked !== prevPax.booked) ch.paxBooked = true;
   if (curPax.onBoard !== prevPax.onBoard) ch.paxOnBoard = true;
+  if (
+    ticketCountChanged(curPax.paper, prevPax.paper) ||
+    ticketCountChanged(curPax.electronic, prevPax.electronic)
+  ) {
+    ch.paxTickets = true;
+  }
   return ch;
 }
 
@@ -294,10 +320,14 @@ function StatusEvolutionCard({
                             <span className="text-muted-foreground mx-0.5">obd</span>
                             <span>{counts.boardingPasses}</span>
                             <span className="text-muted-foreground mx-0.5">bp</span>
+                            <span className={cn(ch.paxTickets && changedCls)}>{fmtCount(counts.paperTicket)}</span>
+                            <span className="text-muted-foreground mx-0.5">paper</span>
+                            <span className={cn(ch.paxTickets && changedCls)}>{fmtCount(counts.electronicTicket)}</span>
+                            <span className="text-muted-foreground mx-0.5">electronic</span>
                           </Badge>
                         ))}
                         <span className="text-[9px] text-muted-foreground ml-1">
-                          Total: {pax.booked} booked / {pax.onBoard} on-board / {pax.bp} BP
+                          Total: {pax.booked} booked / {pax.onBoard} on-board / {pax.bp} BP / {fmtCount(pax.paper)} paper / {fmtCount(pax.electronic)} electronic
                         </span>
                       </div>
                     )}
@@ -571,6 +601,7 @@ export function StatusHistory({
       Boarding: 0,
       "Booked Pax": 0,
       "On Board Pax": 0,
+      "Ticket Stock": 0,
     };
 
     diffs.forEach((diff) => {
@@ -585,6 +616,7 @@ export function StatusHistory({
       if (diff.boarding) counters.Boarding += 1;
       if (diff.paxBooked) counters["Booked Pax"] += 1;
       if (diff.paxOnBoard) counters["On Board Pax"] += 1;
+      if (diff.paxTickets) counters["Ticket Stock"] += 1;
     });
 
     return Object.entries(counters)

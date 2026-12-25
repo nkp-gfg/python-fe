@@ -10,6 +10,9 @@ from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
 
+TICKET_COUNT_METRICS = ("paperTicket", "electronicTicket")
+CABIN_COUNT_METRICS = ("booked", "onBoard", "boardingPasses") + TICKET_COUNT_METRICS
+
 
 def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -160,7 +163,11 @@ def diff_flight_status(before_snap, after_snap, flight_info):
     for cls in set(list(before_counts.keys()) + list(after_counts.keys())):
         bc = before_counts.get(cls, {})
         ac = after_counts.get(cls, {})
-        for metric in ["booked", "onBoard", "boardingPasses"]:
+        for metric in CABIN_COUNT_METRICS:
+            # Snapshots stored before ticket counts were captured lack these keys;
+            # treating them as 0 would log a spurious change on the next ingest.
+            if metric in TICKET_COUNT_METRICS and bc and metric not in bc:
+                continue
             bv = bc.get(metric, 0)
             av = ac.get(metric, 0)
             if bv != av:
