@@ -638,7 +638,8 @@ export interface AeDetail {
 
 export interface RequiredInfo {
   code: string;
-  detailStatus: string;
+  /** Sabre DetailStatus.ACS; repeated elements (maxOccurs=3) arrive as a list. */
+  detailStatus: string | string[];
   freeText: string;
 }
 
