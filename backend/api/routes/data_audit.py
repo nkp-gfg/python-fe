@@ -130,14 +130,23 @@ def _fetch_pg(flight_number: str, flight_date: str | None,
     if seq:
         sql += " AND flight_sequence_number = %s"
         params.append(seq)
+    # flight_date can be the previous day for overnight flights, so match the
+    # local departure/arrival date the same way the OTP flight list does.
     if flight_date:
-        sql += " AND flight_date = %s"
-        params.append(flight_date)
+        sql += (" AND (COALESCE(scheduled_departure_local::date, flight_date) = %s"
+                " OR scheduled_arrival_local::date = %s)")
+        params.extend([flight_date, flight_date])
     if origin:
         sql += " AND scheduled_origin = %s"
         params.append(origin)
 
-    sql += " ORDER BY flight_date DESC LIMIT 1"
+    if flight_date:
+        # Prefer the flight departing on that date over one arriving on it.
+        sql += (" ORDER BY (COALESCE(scheduled_departure_local::date, flight_date) = %s) DESC,"
+                " flight_date DESC LIMIT 1")
+        params.append(flight_date)
+    else:
+        sql += " ORDER BY flight_date DESC LIMIT 1"
 
     try:
         rows = query_all(sql, tuple(params))
@@ -246,7 +255,8 @@ def _compare(pg_row: dict | None, mongo_doc: dict | None) -> list[ComparisonRow]
 def compare_flight_data(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code (e.g. BAH)"),
-    date: str = Query(None, description="Flight date YYYY-MM-DD"),
+    date: str = Query(
+        None, description="Local departure or arrival date YYYY-MM-DD"),
     seq: int = Query(None, description="Flight sequence number"),
 ):
     """Compare flight data between PostgreSQL OTP and MongoDB Sabre side-by-side."""
@@ -573,7 +583,8 @@ def _compare_passengers(pg_row: dict | None, mongo_doc: dict | None) -> list[Pas
 def compare_passenger_data(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code (e.g. BAH)"),
-    date: str = Query(None, description="Flight date YYYY-MM-DD"),
+    date: str = Query(
+        None, description="Local departure or arrival date YYYY-MM-DD"),
     seq: int = Query(
         None, description="Flight sequence number (for PG lookup)"),
 ):
