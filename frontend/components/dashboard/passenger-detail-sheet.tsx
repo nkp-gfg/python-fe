@@ -20,6 +20,7 @@ import { fetchPassengerDetail } from "@/lib/api";
 import type {
   DetailedPassenger,
   ItinerarySegment,
+  RequiredInfo,
   DocsData,
   TimaticEntry,
 } from "@/lib/types";
@@ -107,6 +108,69 @@ function safeText(val: unknown): string {
   return String(val);
 }
 
+/*
+ * Sabre GetPassengerData DetailStatus.ACS only allows these three values. Every
+ * RequiredInfo entry still blocks check-in, so nothing here is styled as success,
+ * and a status we do not recognise is shown as a hard stop rather than downplayed.
+ */
+type CheckInStatusLevel = "failed" | "document" | "pending";
+
+const CHECKIN_STATUS_LEVELS: Record<string, CheckInStatusLevel> = {
+  ValidationFailed: "failed",
+  WithDOCRequired: "document",
+  ValidationRequired: "pending",
+};
+
+const CHECKIN_STATUS_SEVERITY: CheckInStatusLevel[] = ["failed", "document", "pending"];
+
+const CHECKIN_STATUS_STYLES: Record<
+  CheckInStatusLevel,
+  { badge: string; text: string; label: string }
+> = {
+  failed: {
+    badge: "border-red-300 text-red-600",
+    text: "text-red-600 font-semibold",
+    label: "Validation failed: do not check in",
+  },
+  document: {
+    badge: "border-amber-300 text-amber-600",
+    text: "text-amber-600",
+    label: "Document required before check-in",
+  },
+  pending: {
+    badge: "border-sky-300 text-sky-600",
+    text: "text-sky-600",
+    label: "Validation pending",
+  },
+};
+
+function checkInStatuses(detailStatus: RequiredInfo["detailStatus"]): string[] {
+  const values = Array.isArray(detailStatus) ? detailStatus : [detailStatus];
+  return values.map((v) => safeText(v).trim()).filter(Boolean);
+}
+
+function checkInStatusLevel(statuses: string[]): CheckInStatusLevel {
+  if (statuses.length === 0) return "failed";
+  const levels = statuses.map((s) => CHECKIN_STATUS_LEVELS[s] ?? "failed");
+  return CHECKIN_STATUS_SEVERITY.find((l) => levels.includes(l)) ?? "failed";
+}
+
+function CheckInRequirementRow({ requirement, className }: { requirement: RequiredInfo; className?: string }) {
+  const statuses = checkInStatuses(requirement.detailStatus);
+  const style = CHECKIN_STATUS_STYLES[checkInStatusLevel(statuses)];
+  return (
+    <div className={cn("flex items-center gap-2 text-xs", className)}>
+      <Badge variant="outline" className={cn("text-[9px] px-1", style.badge)} title={style.label}>
+        {requirement.code}
+      </Badge>
+      <span className={style.text} title={style.label}>
+        {statuses.length > 0 ? statuses.join(", ") : "Unknown"}
+      </span>
+      {requirement.freeText && <span className="text-muted-foreground truncate">{requirement.freeText}</span>}
+    </div>
+  );
+}
+
 interface PassengerDetailSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -192,25 +256,7 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
               <div className="space-y-1">
                 <span className="text-xs font-medium text-muted-foreground">Check-In Requirements:</span>
                 {seg.requiredInfo.map((r, ri) => (
-                  <div key={ri} className="flex items-center gap-2 text-xs pl-2">
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        "text-[9px] px-1",
-                        r.detailStatus === "OK" || r.detailStatus === "Satisfied"
-                          ? "border-emerald-300 text-emerald-600"
-                          : r.detailStatus === "Required"
-                          ? "border-red-300 text-red-600"
-                          : "border-muted-foreground"
-                      )}
-                    >
-                      {r.code}
-                    </Badge>
-                    <span className={cn(
-                      r.detailStatus === "OK" || r.detailStatus === "Satisfied" ? "text-emerald-600" : "text-red-600"
-                    )}>{r.detailStatus}</span>
-                    {r.freeText && <span className="text-muted-foreground truncate">{r.freeText}</span>}
-                  </div>
+                  <CheckInRequirementRow key={ri} requirement={r} className="pl-2" />
                 ))}
               </div>
             )}
@@ -396,7 +442,7 @@ function FareBaggageSection({ segments }: { segments: ItinerarySegment[] }) {
   );
 }
 
-function CheckInRequirementsSection({ requirements }: { requirements: { code: string; detailStatus: string; freeText: string }[] }) {
+function CheckInRequirementsSection({ requirements }: { requirements: RequiredInfo[] }) {
   if (requirements.length === 0) return null;
   return (
     <Card>
@@ -408,25 +454,7 @@ function CheckInRequirementsSection({ requirements }: { requirements: { code: st
       </CardHeader>
       <CardContent className="space-y-1">
         {requirements.map((r, i) => (
-          <div key={i} className="flex items-center gap-2 text-xs">
-            <Badge
-              variant="outline"
-              className={cn(
-                "text-[9px] px-1",
-                r.detailStatus === "OK" || r.detailStatus === "Satisfied"
-                  ? "border-emerald-300 text-emerald-600"
-                  : r.detailStatus === "Required"
-                  ? "border-red-300 text-red-600"
-                  : "border-muted-foreground"
-              )}
-            >
-              {r.code}
-            </Badge>
-            <span className={cn(
-              r.detailStatus === "OK" || r.detailStatus === "Satisfied" ? "text-emerald-600" : "text-red-600"
-            )}>{r.detailStatus}</span>
-            {r.freeText && <span className="text-muted-foreground truncate">{r.freeText}</span>}
-          </div>
+          <CheckInRequirementRow key={i} requirement={r} />
         ))}
       </CardContent>
     </Card>
