@@ -327,7 +327,8 @@ function BaggageInfo() {
       <Section title="What It Shows" icon={<Info className="h-4 w-4 text-blue-500" />}>
         <p><strong>With Bags / No Bags</strong> — passengers who have checked at least one bag vs zero.
           <strong> Total Bags / Avg</strong> — fleet-level bag count.
-          <strong> Data available</strong> — percentage of passengers with <FieldBadge name="bagCount" /> populated.</p>
+          <strong> Bag coverage</strong> — percentage of passengers with <FieldBadge name="bagCount" /> above zero.
+          <strong> Data completeness</strong> — percentage of passengers with <FieldBadge name="bagCount" /> populated, including zero. Not a measure of bags tracked.</p>
       </Section>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
         <KV label="Collection"><FieldBadge name="passenger_list" /></KV>
@@ -338,6 +339,7 @@ function BaggageInfo() {
         <CodeBlock>{`bag_counts = [p.bagCount for p in passengers
               if bagCount is not None]
 withBags = count where bagCount > 0
+checkedBagPct = withBags / totalPassengers * 100
 totalBags = sum(bag_counts)
 avgBags = totalBags / len(bag_counts)`}</CodeBlock>
       </Section>

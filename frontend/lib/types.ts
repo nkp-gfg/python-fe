@@ -1257,6 +1257,9 @@ export interface InsightsBaggage {
   withoutBags: number;
   totalBags: number;
   avgBags: number;
+  /** Share of passengers with bagCount > 0. */
+  checkedBagPct?: number;
+  /** Share of passengers with any bagCount stored, including 0. Data completeness only. */
   dataAvailablePct: number;
   withBagRoutes: number;
 }

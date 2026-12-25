@@ -39,27 +39,26 @@ interface ReadinessScore {
   boarding: number;
   tickets: number;
   docs: number;
-  bags: number;
 }
 
 // ─── Score Computation ────────────────────────────────────────────
 
+// Baggage is deliberately not weighted: the stored bag data says nothing about
+// whether a passenger is ready to depart (carry-on only is normal).
 function computeReadinessScore(insights: FlightInsights): ReadinessScore {
   const seats = insights.seatOccupancy.seatPct;
   const boarding = insights.boardingPasses.issuedPct;
   const tickets = insights.ticketStatus.ticketPct;
   const docs = insights.documentCompliance.DOCS.pct;
-  const bags = insights.baggage.dataAvailablePct;
 
   const overall = Math.round(
-    seats * 0.3 +
-    boarding * 0.25 +
-    tickets * 0.2 +
-    docs * 0.15 +
-    bags * 0.1,
+    (seats * 0.3 +
+      boarding * 0.25 +
+      tickets * 0.2 +
+      docs * 0.15) / 0.9,
   );
 
-  return { overall, seats, boarding, tickets, docs, bags };
+  return { overall, seats, boarding, tickets, docs };
 }
 
 // ─── Decision Engine ──────────────────────────────────────────────
@@ -350,7 +349,6 @@ function ReadinessGauge({ score }: { score: ReadinessScore }) {
     { label: "Boarding", value: score.boarding, barColor: "bg-violet-500", textColor: "text-violet-500" },
     { label: "Tickets", value: score.tickets, barColor: "bg-amber-500", textColor: "text-amber-500" },
     { label: "DOCS", value: score.docs, barColor: "bg-blue-500", textColor: "text-blue-500" },
-    { label: "Bags", value: score.bags, barColor: "bg-emerald-500", textColor: "text-emerald-500" },
   ];
 
   return (

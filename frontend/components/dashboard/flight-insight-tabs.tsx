@@ -33,7 +33,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { EChart } from "@/components/ui/echarts";
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart";
-import { cn } from "@/lib/utils";
+import { checkedBagPct, cn } from "@/lib/utils";
 
 type InsightsTabProps = {
   insights: FlightInsights;
@@ -725,7 +725,7 @@ export function ReadinessInsightsTab({ insights, totalPassengers, onOpenInfo }: 
         <SummaryCard label="DOCS" value={`${insights.documentCompliance.DOCS.pct}%`} helper={`${insights.documentCompliance.DOCS.count} passengers with passport docs`} accent="text-blue-500" />
         <SummaryCard label="Seats Assigned" value={`${insights.seatOccupancy.seatPct}%`} helper={`${insights.seatOccupancy.seated} seated, ${insights.seatOccupancy.unseated} missing`} accent="text-sky-500" />
         <SummaryCard label="Boarding Passes" value={`${insights.boardingPasses.issuedPct}%`} helper={`${insights.boardingPasses.issued} issued, ${insights.boardingPasses.notIssued} pending`} accent="text-violet-500" />
-        <SummaryCard label="Bag Coverage" value={`${insights.baggage.dataAvailablePct}%`} helper={`${insights.baggage.totalBags} bags across ${insights.baggage.withBags} passengers`} accent="text-amber-500" />
+        <SummaryCard label="Bag Coverage" value={`${checkedBagPct(insights.baggage, totalPassengers)}%`} helper={`${insights.baggage.totalBags} bags across ${insights.baggage.withBags} passengers`} accent="text-amber-500" />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-3">
@@ -752,7 +752,7 @@ export function ReadinessInsightsTab({ insights, totalPassengers, onOpenInfo }: 
           </div>
           <div className="mt-4 h-px bg-border" />
           <div className="mt-4 space-y-2 text-xs">
-            <div className="flex items-center justify-between"><span className="text-muted-foreground">Coverage</span><span className="font-medium">{insights.baggage.dataAvailablePct}%</span></div>
+            <div className="flex items-center justify-between"><span className="text-muted-foreground">Data completeness</span><span className="font-medium">{insights.baggage.dataAvailablePct}%</span></div>
             <div className="flex items-center justify-between"><span className="text-muted-foreground">Routes with bag tags</span><span className="font-medium">{insights.baggage.withBagRoutes}</span></div>
           </div>
         </PanelCard>

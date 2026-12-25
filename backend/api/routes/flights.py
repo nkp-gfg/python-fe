@@ -832,11 +832,16 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
             bag_counts.append(bc)
         if px.get("baggageRoutes"):
             has_bag_routes += 1
+    with_bags = sum(1 for b in bag_counts if b > 0)
     insights["baggage"] = {
-        "withBags": sum(1 for b in bag_counts if b > 0),
+        "withBags": with_bags,
         "withoutBags": sum(1 for b in bag_counts if b == 0),
         "totalBags": sum(bag_counts),
         "avgBags": round(sum(bag_counts) / len(bag_counts), 1) if bag_counts else 0,
+        # Share of passengers with at least one checked bag. dataAvailablePct
+        # only says a count was stored (the feeder stores 0 when Sabre omits
+        # it), so it must not be shown as bag coverage.
+        "checkedBagPct": round(with_bags / total_pax * 100, 1) if total_pax else 0,
         "dataAvailablePct": round(len(bag_counts) / total_pax * 100, 1) if total_pax else 0,
         "withBagRoutes": has_bag_routes,
     }

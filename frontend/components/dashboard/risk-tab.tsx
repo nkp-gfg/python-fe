@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+import { checkedBagPct, cn } from "@/lib/utils";
 import type { FlightDashboard, FlightInsights } from "@/lib/types";
 
 // ─── Types ────────────────────────────────────────────────────────
@@ -444,7 +444,10 @@ export function RiskTab({ dashboard }: RiskTabProps) {
                   { label: "Seat assignment", pctVal: insights.seatOccupancy.seatPct },
                   { label: "Boarding passes", pctVal: insights.boardingPasses.issuedPct },
                   { label: "Ticket coverage", pctVal: insights.ticketStatus.ticketPct },
-                  { label: "Baggage tracking", pctVal: insights.baggage.dataAvailablePct },
+                  {
+                    label: "Baggage tracking",
+                    pctVal: checkedBagPct(insights.baggage, dashboard.passengerSummary.totalPassengers),
+                  },
                 ];
 
                 return items.map((item) => {
