@@ -29,7 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { cn } from "@/lib/utils";
+import { cn, isConfirmedSsr } from "@/lib/utils";
 
 interface ReservationViewProps {
   flightNumber: string;
@@ -148,13 +148,23 @@ function ReservationCard({
                     <TableCell>
                       <div className="flex flex-wrap gap-0.5">
                         {p.specialMeal && (
-                          <Badge variant="outline" className="text-[9px] px-1 border-orange-300 text-orange-600" title={`Special Meal: ${p.specialMeal}`}>
+                          <Badge
+                            variant="outline"
+                            className={cn("text-[9px] px-1", isConfirmedSsr(p.specialMealActionCode) ? "border-orange-300 text-orange-600" : "border-dashed text-muted-foreground")}
+                            title={`Special Meal: ${p.specialMeal} [${p.specialMealActionCode || "no status"}]${isConfirmedSsr(p.specialMealActionCode) ? "" : " — not confirmed"}`}
+                          >
                             {p.specialMeal}
+                            {!isConfirmedSsr(p.specialMealActionCode) && <span className="ml-0.5 opacity-60">{p.specialMealActionCode || "?"}</span>}
                           </Badge>
                         )}
                         {p.wheelchairCode && (
-                          <Badge variant="outline" className="text-[9px] px-1 border-sky-300 text-sky-600" title={`Wheelchair: ${p.wheelchairCode}`}>
+                          <Badge
+                            variant="outline"
+                            className={cn("text-[9px] px-1", isConfirmedSsr(p.wheelchairActionCode) ? "border-sky-300 text-sky-600" : "border-dashed text-muted-foreground")}
+                            title={`Wheelchair: ${p.wheelchairCode} [${p.wheelchairActionCode || "no status"}]${isConfirmedSsr(p.wheelchairActionCode) ? "" : " — not confirmed"}`}
+                          >
                             {p.wheelchairCode}
+                            {!isConfirmedSsr(p.wheelchairActionCode) && <span className="ml-0.5 opacity-60">{p.wheelchairActionCode || "?"}</span>}
                           </Badge>
                         )}
                         {p.hasEmergencyContact && (
