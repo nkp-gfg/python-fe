@@ -474,7 +474,16 @@ export interface PassengerRecord {
   // Enriched from converter (passenger_list)
   checkInDate?: string;
   checkInTime?: string;
-  baggageRoutes?: { airline: string; flight: string; origin: string; destination: string; segmentStatus: string }[];
+  baggageRoutes?: {
+    airline: string;
+    flight: string;
+    origin: string;
+    destination: string;
+    segmentStatus: string;
+    lateCheckin?: boolean;
+    bagEmbargo?: number;
+    shortCheckinReason?: string;
+  }[];
   vcrInUse?: boolean;
   vcrAirlineNumber?: string;
   vcrCouponNumber?: string;
@@ -610,7 +619,9 @@ export interface BaggageRoute {
   segmentStatus: string;
   lateCheckin: boolean;
   homePrintedBagTag: string;
-  bagEmbargo: boolean;
+  /** Sabre embargo code; 0 means no embargo. Snapshots stored before this was a code hold a boolean. */
+  bagEmbargo: number | boolean;
+  shortCheckinReason?: string;
 }
 
 export interface BagTagInfo {

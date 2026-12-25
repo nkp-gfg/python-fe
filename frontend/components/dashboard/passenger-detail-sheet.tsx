@@ -15,9 +15,11 @@ import {
   ChevronDown,
   ArrowUpDown,
   History,
+  AlertTriangle,
 } from "lucide-react";
 import { fetchPassengerDetail } from "@/lib/api";
 import type {
+  BaggageRoute,
   DetailedPassenger,
   ItinerarySegment,
   DocsData,
@@ -221,8 +223,19 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
   );
 }
 
+function baggageWarnings(r: BaggageRoute): string[] {
+  const warnings: string[] = [];
+  if (r.lateCheckin) warnings.push("Late check-in");
+  if (r.bagEmbargo === true) warnings.push("Embargo");
+  else if (typeof r.bagEmbargo === "number" && r.bagEmbargo !== 0) warnings.push(`Embargo ${r.bagEmbargo}`);
+  const reason = r.shortCheckinReason?.trim();
+  if (reason) warnings.push(`Short check: ${reason}`);
+  return warnings;
+}
+
 function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
   const routes = passenger.baggageRoutes;
+  const flaggedCount = routes.filter((r) => baggageWarnings(r).length > 0).length;
   type BaggageSortKey = "flight" | "route" | "departureDate" | "bookingClass" | "segmentStatus";
   const { sortKey, sortDir, toggle } = useSortable<BaggageSortKey>("flight");
   const sorted = useMemo(
@@ -242,6 +255,12 @@ function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
         <CardTitle className="text-sm flex items-center gap-2">
           <Luggage className="h-4 w-4 text-muted-foreground" />
           Baggage Routing
+          {flaggedCount > 0 && (
+            <Badge variant="destructive" className="text-[10px]">
+              <AlertTriangle />
+              {flaggedCount} flagged
+            </Badge>
+          )}
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -253,18 +272,36 @@ function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
               <TableHead><SortHeader label="Date" field="departureDate" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Class" field="bookingClass" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Status" field="segmentStatus" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
+              <TableHead className="text-xs">Baggage Warnings</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sorted.map((r, i) => (
-              <TableRow key={r.segmentId || i}>
-                <TableCell className="font-mono text-xs">{r.airline}{r.flight}</TableCell>
-                <TableCell className="text-xs">{r.origin}→{r.destination}</TableCell>
-                <TableCell className="text-xs">{r.departureDate}</TableCell>
-                <TableCell><Badge variant="outline" className="text-[10px]">{r.bookingClass}</Badge></TableCell>
-                <TableCell><Badge variant="secondary" className="text-[10px]">{r.segmentStatus}</Badge></TableCell>
-              </TableRow>
-            ))}
+            {sorted.map((r, i) => {
+              const warnings = baggageWarnings(r);
+              return (
+                <TableRow key={r.segmentId || i} className={cn(warnings.length > 0 && "bg-destructive/5")}>
+                  <TableCell className="font-mono text-xs">{r.airline}{r.flight}</TableCell>
+                  <TableCell className="text-xs">{r.origin}→{r.destination}</TableCell>
+                  <TableCell className="text-xs">{r.departureDate}</TableCell>
+                  <TableCell><Badge variant="outline" className="text-[10px]">{r.bookingClass}</Badge></TableCell>
+                  <TableCell><Badge variant="secondary" className="text-[10px]">{r.segmentStatus}</Badge></TableCell>
+                  <TableCell className="text-xs">
+                    {warnings.length > 0 ? (
+                      <div className="flex flex-col gap-1">
+                        {warnings.map((w) => (
+                          <span key={w} className="flex items-start gap-1 font-medium text-destructive whitespace-normal">
+                            <AlertTriangle className="h-3 w-3 mt-0.5 shrink-0" />
+                            {w}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </CardContent>
