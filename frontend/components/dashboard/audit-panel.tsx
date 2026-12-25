@@ -22,7 +22,7 @@ interface AuditPanelProps {
   flightNumber: string;
   origin: string;
   date: string;
-  onSelectPassenger?: (pnr: string) => void;
+  onSelectPassenger?: (pnr: string, lastName: string, firstName: string) => void;
 }
 
 type FilterSeverity = "all" | AuditSeverity;
@@ -77,7 +77,15 @@ const RULE_LABELS: Record<string, string> = {
   STAFF_PREMIUM_NO_UPGRADE: "Staff in Premium (No Upgrade)",
 };
 
-function AlertRow({ alert, onSelectPassenger }: { alert: AuditAlert; onSelectPassenger?: (pnr: string) => void }) {
+// Alerts carry the traveler as "LAST/FIRST" (see backend/api/audit_rules.py _pax_name).
+function splitPassengerName(name: string | undefined): [string, string] {
+  if (!name) return ["", ""];
+  const slash = name.indexOf("/");
+  if (slash < 0) return [name, ""];
+  return [name.slice(0, slash), name.slice(slash + 1)];
+}
+
+function AlertRow({ alert, onSelectPassenger }: { alert: AuditAlert; onSelectPassenger?: (pnr: string, lastName: string, firstName: string) => void }) {
   const [expanded, setExpanded] = useState(false);
   const config = SEVERITY_CONFIG[alert.severity];
   const Icon = config.icon;
@@ -101,12 +109,12 @@ function AlertRow({ alert, onSelectPassenger }: { alert: AuditAlert; onSelectPas
                 className="text-xs font-mono text-primary hover:underline cursor-pointer"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onSelectPassenger?.(alert.pnr!);
+                  onSelectPassenger?.(alert.pnr!, ...splitPassengerName(alert.passengerName));
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.stopPropagation();
-                    onSelectPassenger?.(alert.pnr!);
+                    onSelectPassenger?.(alert.pnr!, ...splitPassengerName(alert.passengerName));
                   }
                 }}
               >

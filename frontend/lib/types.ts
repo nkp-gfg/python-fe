@@ -1020,11 +1020,18 @@ export interface TimelineUpgradeInfo {
   upgradeCode?: string;
 }
 
+export interface TimelinePassenger {
+  pnr?: string;
+  lastName?: string;
+  firstName?: string;
+}
+
 export interface TimelineEvent {
   timestamp: string;
   changeType: string;
   category: TimelineEventCategory;
   description: string;
+  passenger?: TimelinePassenger;
   details: {
     field?: string;
     oldValue?: string | number | boolean;
@@ -1049,6 +1056,7 @@ export interface PassengerCurrentState {
 export interface PassengerTimelineResponse {
   flightNumber: string;
   pnr: string;
+  passenger?: TimelinePassenger;
   departureDate?: string;
   origin?: string;
   originalBooking: {

@@ -43,7 +43,7 @@ interface PassengerTableProps {
   origin: string;
   date: string;
   snapshotSequence?: number | null;
-  onSelectPassenger?: (pnr: string) => void;
+  onSelectPassenger?: (pnr: string, lastName: string, firstName: string) => void;
   filterCabin: FilterCabin;
   setFilterCabin: (v: FilterCabin) => void;
   filterStatus: FilterStatus;
@@ -662,7 +662,7 @@ export function PassengerTable({
                     "cursor-pointer transition-colors",
                     onSelectPassenger && "hover:bg-primary/5"
                   )}
-                  onClick={() => onSelectPassenger?.(p.pnr)}
+                  onClick={() => onSelectPassenger?.(p.pnr, p.lastName, p.firstName)}
                 >
                   <TableCell className="font-medium">
                     <span className={cn(

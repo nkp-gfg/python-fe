@@ -480,6 +480,8 @@ def get_passenger_detail(
     pnr: str,
     origin: str = Query(..., description="Departure airport code"),
     date: str = Query(..., description="Departure date YYYY-MM-DD"),
+    last_name: str = Query(..., min_length=1, description="Passenger last name"),
+    first_name: str = Query(..., min_length=1, description="Passenger first name"),
     airline: str = Query("GF", description="Airline code"),
 ):
     """Fetch detailed passenger data from Sabre in real-time.
@@ -488,30 +490,33 @@ def get_passenger_detail(
     baggage routing, full itinerary, check-in requirements, DOCS/passport,
     Timatic validation, and ancillary purchases.
 
-    Requires the passenger's PNR. Looks up the last name from the
-    stored passenger list automatically.
+    Requires the PNR plus the traveler's last and first name, because a PNR
+    is shared by every traveler on the booking.
     """
     validate_date(date)
     validate_origin(origin)
+    last_name = last_name.strip()
+    first_name = first_name.strip()
+    if not last_name or not first_name:
+        raise HTTPException(
+            status_code=400, detail="last_name and first_name are required")
     db = get_db()
-    # Look up last name from stored passenger list
-    query = {"flightNumber": flight_number, "passengers.pnr": pnr}
+    query = {
+        "flightNumber": flight_number,
+        "passengers": {"$elemMatch": {
+            "pnr": pnr,
+            "lastName": last_name,
+            "firstName": first_name,
+        }},
+    }
     if date:
         query["departureDate"] = date
     pl_doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
     if not pl_doc:
         raise HTTPException(
             status_code=404,
-            detail="PNR not found in passenger list — ingest the flight first",
+            detail="Passenger not found in passenger list — ingest the flight first",
         )
-    matching = [p for p in pl_doc.get("passengers", []) if p.get("pnr") == pnr]
-    if not matching:
-        raise HTTPException(status_code=404, detail="PNR not found")
-    last_name = matching[0].get("lastName", "")
-    if not last_name:
-        raise HTTPException(
-            status_code=400, detail="Could not determine last name for PNR")
-    first_name = matching[0].get("firstName", "")
 
     try:
         with SabreClient() as client:

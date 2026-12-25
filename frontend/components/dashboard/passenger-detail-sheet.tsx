@@ -114,6 +114,8 @@ interface PassengerDetailSheetProps {
   origin: string;
   date: string;
   pnr: string | null;
+  lastName?: string | null;
+  firstName?: string | null;
 }
 
 function DocsSection({ docs }: { docs: DocsData }) {
@@ -438,16 +440,20 @@ function PassengerDetailContent({
   origin,
   date,
   pnr,
+  lastName,
+  firstName,
 }: {
   flightNumber: string;
   origin: string;
   date: string;
   pnr: string;
+  lastName: string;
+  firstName: string;
 }) {
   const { data, isLoading, error } = useQuery({
-    queryKey: ["passengerDetail", flightNumber, pnr, origin, date],
-    queryFn: () => fetchPassengerDetail(flightNumber, pnr, origin, date),
-    enabled: !!pnr,
+    queryKey: ["passengerDetail", flightNumber, pnr, lastName, firstName, origin, date],
+    queryFn: () => fetchPassengerDetail(flightNumber, pnr, lastName, firstName, origin, date),
+    enabled: !!pnr && !!lastName && !!firstName,
   });
 
   if (isLoading) {
@@ -544,6 +550,8 @@ function PassengerDetailContent({
           <PassengerTimeline
             flightNumber={flightNumber}
             pnr={pnr}
+            lastName={lastName}
+            firstName={firstName}
             origin={origin}
             date={date}
           />
@@ -560,7 +568,11 @@ export function PassengerDetailSheet({
   origin,
   date,
   pnr,
+  lastName,
+  firstName,
 }: PassengerDetailSheetProps) {
+  const last = lastName?.trim() ?? "";
+  const first = firstName?.trim() ?? "";
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="w-[520px] sm:max-w-[520px] overflow-y-auto">
@@ -570,14 +582,21 @@ export function PassengerDetailSheet({
             Live data from Sabre GetPassengerDataRQ &middot; PNR {pnr}
           </SheetDescription>
         </SheetHeader>
-        {pnr && (
+        {pnr && last && first ? (
           <PassengerDetailContent
             flightNumber={flightNumber}
             origin={origin}
             date={date}
             pnr={pnr}
+            lastName={last}
+            firstName={first}
           />
-        )}
+        ) : pnr ? (
+          <div className="text-center py-12 text-muted-foreground text-sm">
+            PNR {pnr} can be shared by several travelers. Open the traveler from the
+            passenger list to see their details.
+          </div>
+        ) : null}
       </SheetContent>
     </Sheet>
   );

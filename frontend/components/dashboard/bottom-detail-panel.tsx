@@ -46,7 +46,7 @@ interface BottomDetailPanelProps {
   snapshotSequence?: number | null;
   dashboard: FlightDashboard;
   onClose: () => void;
-  onSelectPassenger?: (pnr: string) => void;
+  onSelectPassenger?: (pnr: string, lastName: string, firstName: string) => void;
 }
 
 const VIEW_CONFIG: Record<DetailView, { title: string; icon: React.ReactNode; description: string }> = {
@@ -336,7 +336,7 @@ export function BottomDetailPanel({
                     "text-xs cursor-pointer hover:bg-muted/50 transition-colors",
                     p.hasInfant && "bg-teal-50/30 dark:bg-teal-950/10"
                   )}
-                  onClick={() => onSelectPassenger?.(p.pnr)}
+                  onClick={() => onSelectPassenger?.(p.pnr, p.lastName, p.firstName)}
                 >
                   <TableCell className="py-1 px-2 text-muted-foreground">{idx + 1}</TableCell>
                   <TableCell className="py-1 px-2 font-medium">
