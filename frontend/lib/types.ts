@@ -478,6 +478,7 @@ export interface PassengerRecord {
   vcrInUse?: boolean;
   vcrAirlineNumber?: string;
   vcrCouponNumber?: string;
+  vcrRecords?: { type: string; inUse: boolean; airlineNumber: string; couponNumber: string; serialNumber: string }[];
   // Enriched from reservations (cross-referenced)
   specialMeal?: string;
   wheelchairCode?: string;
