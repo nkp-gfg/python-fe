@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
+from backend.api.snapshot_versioning import find_snapshot_as_of
 from backend.api.validators import validate_date, validate_origin
 
 logger = structlog.get_logger(__name__)
@@ -17,16 +18,14 @@ def _now_iso():
 
 
 def _find_snapshot_as_of(db, flight_number, origin, date, snapshot_type, sequence):
-    query = {
-        "flightNumber": flight_number,
-        "snapshotType": snapshot_type,
-        "sequenceNumber": {"$lte": sequence},
-    }
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
-    return db["snapshots"].find_one(query, sort=[("sequenceNumber", -1)])
+    return find_snapshot_as_of(
+        db,
+        flight_number=flight_number,
+        snapshot_type=snapshot_type,
+        snapshot_sequence=sequence,
+        origin=origin,
+        departure_date=date,
+    )
 
 
 def _find_latest_snapshot(db, flight_number, origin, date, snapshot_type):

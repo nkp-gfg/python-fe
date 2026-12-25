@@ -7,7 +7,10 @@ from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
 from backend.api.database import get_db
-from backend.api.snapshot_versioning import get_snapshot_data_as_of
+from backend.api.snapshot_versioning import (
+    get_snapshot_data_as_of,
+    pair_with_captured_snapshots,
+)
 from backend.api.validators import validate_date, validate_origin
 
 logger = structlog.get_logger(__name__)
@@ -2233,35 +2236,17 @@ def get_phase_journey(
     gender_lookup = _build_gender_lookup(
         reservation_doc) if reservation_doc else None
 
-    # ── 4. Build a timeline: for each pl_snapshot, resolve the flight phase ──
-    # Map fs snapshots by sequenceNumber for quick lookup
-    fs_by_seq = {}
-    for fs in fs_snaps:
-        fs_by_seq[fs.get("sequenceNumber", 0)] = fs.get("data", {})
-
-    # For each PL snapshot, find the closest FS snapshot
-    # (same or most recent FS sequenceNumber <= PL sequenceNumber)
-    fs_seq_list = sorted(fs_by_seq.keys())
-
-    def _find_fs_for_seq(seq):
-        """Find the most recent flight_status data for a given sequenceNumber."""
-        best = None
-        for fs_seq in fs_seq_list:
-            if fs_seq <= seq:
-                best = fs_by_seq[fs_seq]
-            else:
-                break
-        return best
-
-    # ── 5. Walk PL snapshots and detect phase transitions ────────
+    # ── 4/5. Walk PL snapshots in capture order, each paired with the FS
+    # snapshot that was current when it was captured, and detect phase
+    # transitions.
     # list of {phase, sequenceNumber, capturedAt, passengers, summary}
     phase_snapshots = []
     seen_phases = set()
 
-    for snap in pl_snaps:
+    for snap, fs_snap in pair_with_captured_snapshots(pl_snaps, fs_snaps):
         seq = snap.get("sequenceNumber", 0)
         pl_data = snap.get("data", {})
-        fs_data = _find_fs_for_seq(seq)
+        fs_data = fs_snap.get("data", {}) if fs_snap else None
         phase = _derive_phase_from_snapshot(fs_data, pl_data)
 
         if phase not in seen_phases:
