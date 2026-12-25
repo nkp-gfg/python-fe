@@ -933,6 +933,7 @@ export interface Reservation {
     pseudoCityCode?: string;
     homePseudoCityCode?: string;
     isoCountry?: string;
+    crsCode?: string;
   };
   formOfPayment?: string;
 }

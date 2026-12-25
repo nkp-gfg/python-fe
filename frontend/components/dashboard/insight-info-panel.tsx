@@ -152,7 +152,9 @@ function BookingChannelsInfo() {
       <Section title="What It Shows" icon={<Info className="h-4 w-4 text-blue-500" />}>
         <p>Each reservation&apos;s <FieldBadge name="pointOfSale.agentSine" /> is extracted and counted.
           Known online sines (WEB, MOB, APP, ND1, ND2, NDC) are categorized as &ldquo;online&rdquo;.
-          Short codes (≤4 chars) or STX-prefixed codes are &ldquo;agent&rdquo;.</p>
+          Short codes (≤4 chars) or STX-prefixed codes are &ldquo;agent&rdquo;.
+          GDS teletype bookings have no agent sine; they are keyed by pseudo city, booking source,
+          or CRS code and counted as &ldquo;agent&rdquo;. Reservations with no point of sale count as UNKNOWN (&ldquo;other&rdquo;).</p>
       </Section>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
         <KV label="Collection"><FieldBadge name="reservations" /></KV>
@@ -161,7 +163,9 @@ function BookingChannelsInfo() {
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <CodeBlock>{`for each reservation:
-  src = reservation.pointOfSale.agentSine
+  src = pointOfSale.agentSine
+     or pseudoCityCode / homePseudoCityCode / bookingSource / crsCode
+     or "UNKNOWN"
   channel_counts[src] += reservation.numberInParty
   classify into: online | agent | other`}</CodeBlock>
       </Section>
