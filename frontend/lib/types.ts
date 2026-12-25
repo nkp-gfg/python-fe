@@ -44,6 +44,8 @@ export interface FlightListItem {
   status: string;
   gate: string;
   aircraft: Aircraft;
+  /** Sabre ACS BagCheckInOption code (e.g. P = pieces, PW = pieces and weight). */
+  bagCheckInOption?: string;
   schedule: Schedule;
   passengerCounts: Record<string, ClassCounts>;
   jumpSeat: JumpSeat;
@@ -817,6 +819,7 @@ export interface FlightStatusRecord {
   status: string;
   timeToDeparture?: number;
   aircraft: Aircraft;
+  bagCheckInOption?: string;
   schedule: Schedule;
   gate: string;
   terminal: string;
