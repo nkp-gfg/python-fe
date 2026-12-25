@@ -46,6 +46,18 @@ function formatDate(d: string): string {
   }
 }
 
+// Trip Search nameType (PassengerType.PNRB) is "I" = Infant, "S" = Standard.
+// Never show the raw letter: check-in data uses "S" for standby.
+const NAME_TYPE_LABELS: Record<string, string> = {
+  I: "Infant",
+  S: "Standard adult",
+};
+
+function nameTypeLabel(nameType: string | null | undefined): string {
+  const code = (nameType ?? "").trim().toUpperCase();
+  return Object.hasOwn(NAME_TYPE_LABELS, code) ? NAME_TYPE_LABELS[code] : "Unknown";
+}
+
 function ReservationCard({
   reservation,
   expanded,
@@ -127,7 +139,7 @@ function ReservationCard({
                   <TableRow key={i}>
                     <TableCell className="font-medium text-sm">{p.lastName}, {p.firstName}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-[10px]">{p.nameType || "ADT"}</Badge>
+                      <Badge variant="outline" className="text-[10px]">{nameTypeLabel(p.nameType)}</Badge>
                     </TableCell>
                     <TableCell className="text-xs">{p.gender || "—"}</TableCell>
                     <TableCell className="text-xs">{p.dateOfBirth ? formatDate(p.dateOfBirth) : "—"}</TableCell>
