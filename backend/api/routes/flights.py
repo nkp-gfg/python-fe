@@ -1163,10 +1163,13 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     no_bp = 0
     no_checkin = 0
     thru_no_seat = 0
+    ready = 0
     for px in passengers:
         has_seat = bool(px.get("seat", ""))
         has_bp = bool(px.get("boardingPassIssued"))
         is_ci = bool(px.get("isCheckedIn") or px.get("isBoarded"))
+        if has_seat and has_bp and is_ci:
+            ready += 1
         if not has_seat:
             no_seat += 1
         if not has_bp and is_ci:
@@ -1180,7 +1183,8 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
         "checkedInNoBP": no_bp,
         "notCheckedIn": no_checkin,
         "thruNoSeat": thru_no_seat,
-        "readinessPct": round((total_pax - no_checkin) / total_pax * 100, 1) if total_pax else 0,
+        "ready": ready,
+        "readinessPct": round(ready / total_pax * 100, 1) if total_pax else 0,
     }
 
     return insights
