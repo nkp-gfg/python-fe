@@ -73,6 +73,11 @@ import { InsightInfoPanel, type InsightInfoKey } from "@/components/dashboard/in
 import type { FilterCabin, FilterStatus, FilterType, FilterLoyalty, FilterNationality } from "@/components/dashboard/passenger-table";
 import { ErrorBoundary } from "@/components/error-boundary";
 
+const BAG_CHECK_IN_LABELS: Record<string, string> = {
+  P: "Pieces",
+  PW: "Pieces and weight",
+};
+
 // --- Dynamic imports: heavy components loaded only when their tab is active ---
 // bundle-dynamic-imports: these pull in recharts (400KB) and echarts (1MB+)
 function TabSkeleton() {
@@ -1079,6 +1084,14 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                           {effectiveSelected.date}
                           <span className="mx-0.5">•</span>
                           Gate {dashboard.flightStatus?.gate || "TBD"}
+                          {dashboard.flightStatus?.bagCheckInOption && (
+                            <>
+                              <span className="mx-0.5">•</span>
+                              <span title={`Sabre bag check-in option: ${BAG_CHECK_IN_LABELS[dashboard.flightStatus.bagCheckInOption] ?? dashboard.flightStatus.bagCheckInOption}`}>
+                                Bags <span className="font-medium text-foreground">{dashboard.flightStatus.bagCheckInOption}</span>
+                              </span>
+                            </>
+                          )}
                         </span>
                       </div>
 
