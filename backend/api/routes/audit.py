@@ -3,7 +3,7 @@
 import structlog
 from fastapi import APIRouter, Query
 from backend.api.database import get_db
-from backend.api.validators import validate_date, validate_origin
+from backend.api.validators import require_departure
 from backend.api.audit_rules import run_audit
 
 logger = structlog.get_logger(__name__)
@@ -13,8 +13,8 @@ router = APIRouter(prefix="/flights", tags=["audit"])
 @router.get("/{flight_number}/audit")
 def get_flight_audit(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code"),
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
 ):
     """
     Run process audit rules against the latest flight data.
@@ -22,24 +22,18 @@ def get_flight_audit(
     Returns alerts for process violations, discrepancies, and compliance issues.
     Uses the latest passenger_list, reservations, and change history.
     """
-    validate_date(date)
-    validate_origin(origin)
+    require_departure(origin, date)
     db = get_db()
 
-    # Build query
-    query = {"flightNumber": flight_number}
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     # Fetch latest passenger_list
     pax_doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
 
     # Fetch latest reservations
-    res_query = {"flightNumber": flight_number}
-    if date:
-        res_query["departureDate"] = date
+    res_query = {"flightNumber": flight_number,
+                 "departureAirport": origin, "departureDate": date}
     res_doc = db["reservations"].find_one(res_query, sort=[("fetchedAt", -1)])
 
     # Fetch all changes for this flight
@@ -58,8 +52,8 @@ def get_flight_audit(
 
     # Add flight context
     result["flightNumber"] = flight_number
-    result["origin"] = origin or ""
-    result["departureDate"] = date or ""
+    result["origin"] = origin
+    result["departureDate"] = date
     if pax_doc:
         result["fetchedAt"] = pax_doc.get("fetchedAt", "")
 

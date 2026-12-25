@@ -119,7 +119,7 @@ const BoardingProgress = dynamic(() => import("@/components/dashboard/boarding-p
 const AuditPanel = dynamic(() => import("@/components/dashboard/audit-panel").then(m => m.AuditPanel), { loading: TableSkeleton });
 const PhaseJourney = dynamic(() => import("@/components/dashboard/phase-journey").then(m => m.PhaseJourney));
 
-import { getStatusColor, ScheduleDelay, type FlightSelection } from "@/components/dashboard/workbench-utils";
+import { getStatusColor, isCompleteSelection, ScheduleDelay, type FlightSelection } from "@/components/dashboard/workbench-utils";
 
 interface FlightWorkbenchProps {
   initialSelection?: FlightSelection;
@@ -177,10 +177,10 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
   // Only consider a flight "selected" if the user (or caller) explicitly chose one.
   // Do NOT auto-select the first flight on load — that triggers expensive dashboard
   // + tree queries before the user has even seen the flight list.
-  const effectiveSelected =
-    selected ??
-    initialSelection ??
-    null;
+  const candidateSelected = selected ?? initialSelection ?? null;
+  const effectiveSelected = isCompleteSelection(candidateSelected)
+    ? candidateSelected
+    : null;
 
   const deferredSelected = useDeferredValue(effectiveSelected);
 
@@ -216,7 +216,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
         deferredSelected!.date,
         snapshotSequence,
       ),
-    enabled: Boolean(deferredSelected),
+    enabled: isCompleteSelection(deferredSelected),
     refetchInterval: snapshotSequence ? false : 60_000,
   });
 
@@ -235,7 +235,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
         deferredSelected!.date,
         snapshotSequence,
       ),
-    enabled: Boolean(deferredSelected),
+    enabled: isCompleteSelection(deferredSelected),
     refetchInterval: snapshotSequence ? false : 60_000,
   });
 

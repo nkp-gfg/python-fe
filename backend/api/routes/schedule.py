@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from backend.api.database import get_db
-from backend.api.validators import validate_date, validate_flight_number
+from backend.api.validators import require_departure, validate_flight_number
 from backend.feeder.converter import convert_schedule
 from backend.feeder import storage
 from backend.sabre.client import SabreClient, SabreError
@@ -91,15 +91,15 @@ class ScheduleResponse(BaseModel):
 @router.get("/{flight_number}/schedule", response_model=ScheduleResponse)
 def get_flight_schedule(
     flight_number: str,
-    date: str = Query(None, description="Departure date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code"),
+    date: str = Query(..., description="Departure date YYYY-MM-DD"),
 ):
-    """Get the stored schedule for a flight from MongoDB."""
+    """Get the stored schedule for one departure (origin + date) from MongoDB."""
     validate_flight_number(flight_number)
-    validate_date(date)
+    require_departure(origin, date)
     db = get_db()
-    query = {"flightNumber": flight_number}
-    if date:
-        query["departureDate"] = date
+    query = {"flightNumber": flight_number,
+             "origin": origin, "departureDate": date}
 
     doc = db["flight_schedules"].find_one(
         query, sort=[("fetchedAt", -1)])

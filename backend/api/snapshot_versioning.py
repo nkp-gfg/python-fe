@@ -7,19 +7,19 @@ def get_snapshot_data_as_of(
     flight_number: str,
     snapshot_type: str,
     snapshot_sequence: int,
-    origin: str | None = None,
-    departure_date: str | None = None,
+    origin: str,
+    departure_date: str,
 ):
     """Return snapshot.data for the latest sequence <= snapshot_sequence."""
+    if not origin or not departure_date:
+        raise ValueError("origin and departure_date are required")
     query = {
         "flightNumber": flight_number,
         "snapshotType": snapshot_type,
         "sequenceNumber": {"$lte": snapshot_sequence},
+        "origin": origin,
+        "departureDate": departure_date,
     }
-    if origin:
-        query["origin"] = origin
-    if departure_date:
-        query["departureDate"] = departure_date
 
     snap = db["snapshots"].find_one(query, sort=[("sequenceNumber", -1)])
     if not snap:

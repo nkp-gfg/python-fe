@@ -108,30 +108,24 @@ export function fetchOtpFlights(date: string): Promise<OtpFlight[]> {
 
 export function fetchDashboard(
   flightNumber: string,
-  origin?: string,
-  date?: string,
+  origin: string,
+  date: string,
   snapshotSequence?: number | null,
 ): Promise<FlightDashboard> {
-  const params = new URLSearchParams();
-  if (origin) params.set("origin", origin);
-  if (date) params.set("date", date);
+  const params = new URLSearchParams({ origin, date });
   if (snapshotSequence) params.set("snapshot_sequence", String(snapshotSequence));
-  const qs = params.toString() ? `?${params}` : "";
-  return get<FlightDashboard>(`/flights/${flightNumber}/dashboard${qs}`);
+  return get<FlightDashboard>(`/flights/${flightNumber}/dashboard?${params}`);
 }
 
 export function fetchFlightTree(
   flightNumber: string,
-  origin?: string,
-  date?: string,
+  origin: string,
+  date: string,
   snapshotSequence?: number | null,
 ): Promise<FlightTree> {
-  const params = new URLSearchParams();
-  if (origin) params.set("origin", origin);
-  if (date) params.set("date", date);
+  const params = new URLSearchParams({ origin, date });
   if (snapshotSequence) params.set("snapshot_sequence", String(snapshotSequence));
-  const qs = params.toString() ? `?${params}` : "";
-  return get<FlightTree>(`/flights/${flightNumber}/tree${qs}`);
+  return get<FlightTree>(`/flights/${flightNumber}/tree?${params}`);
 }
 
 export async function ingestFlight(payload: SabreIngestRequest): Promise<SabreIngestResponse> {
@@ -251,12 +245,11 @@ export function fetchChangeSummary(
 export function fetchPassengerChanges(
   flightNumber: string,
   pnr: string,
-  date?: string,
+  origin: string,
+  date: string,
 ): Promise<ChangeRecord[]> {
-  const params = new URLSearchParams();
-  if (date) params.set("date", date);
-  const qs = params.toString() ? `?${params}` : "";
-  return get<ChangeRecord[]>(`/flights/${flightNumber}/changes/passenger/${pnr}${qs}`);
+  const params = new URLSearchParams({ origin, date });
+  return get<ChangeRecord[]>(`/flights/${flightNumber}/changes/passenger/${pnr}?${params}`);
 }
 
 export function fetchPassengerTimeline(
@@ -396,12 +389,11 @@ export function fetchReservations(
 
 export function fetchSchedule(
   flightNumber: string,
-  date?: string,
+  origin: string,
+  date: string,
 ): Promise<FlightSchedule> {
-  const params = new URLSearchParams();
-  if (date) params.set("date", date);
-  const qs = params.toString() ? `?${params}` : "";
-  return get<FlightSchedule>(`/flights/${flightNumber}/schedule${qs}`);
+  const params = new URLSearchParams({ origin, date });
+  return get<FlightSchedule>(`/flights/${flightNumber}/schedule?${params}`);
 }
 
 export function lookupSchedule(

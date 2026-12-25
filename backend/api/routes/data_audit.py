@@ -14,7 +14,7 @@ from pydantic import BaseModel
 
 from backend.api.database import get_db
 from backend.api.postgres import query_all
-from backend.api.validators import validate_date, validate_flight_number
+from backend.api.validators import require_departure, validate_flight_number
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/data-audit", tags=["data-audit"])
@@ -121,21 +121,15 @@ def _sum_pax(counts) -> int | None:
     return sum(int(p.get("Count", 0)) for p in items)
 
 
-def _fetch_pg(flight_number: str, flight_date: str | None,
-              origin: str | None, seq: int | None) -> dict | None:
+def _fetch_pg(flight_number: str, flight_date: str,
+              origin: str, seq: int | None) -> dict | None:
     """Fetch one row from PG matching the filters."""
-    sql = _PG_QUERY
-    params: list = [flight_number]
+    sql = _PG_QUERY + " AND flight_date = %s AND scheduled_origin = %s"
+    params: list = [flight_number, flight_date, origin]
 
     if seq:
         sql += " AND flight_sequence_number = %s"
         params.append(seq)
-    if flight_date:
-        sql += " AND flight_date = %s"
-        params.append(flight_date)
-    if origin:
-        sql += " AND scheduled_origin = %s"
-        params.append(origin)
 
     sql += " ORDER BY flight_date DESC LIMIT 1"
 
@@ -147,16 +141,13 @@ def _fetch_pg(flight_number: str, flight_date: str | None,
         return None
 
 
-def _fetch_mongo(flight_number: str, flight_date: str | None,
-                 origin: str | None) -> dict | None:
+def _fetch_mongo(flight_number: str, flight_date: str,
+                 origin: str) -> dict | None:
     """Fetch flight_status doc from MongoDB."""
     try:
         db = get_db()
-        query: dict = {"flightNumber": flight_number}
-        if origin:
-            query["origin"] = origin
-        if flight_date:
-            query["departureDate"] = flight_date
+        query: dict = {"flightNumber": flight_number,
+                       "origin": origin, "departureDate": flight_date}
 
         doc = db["flight_status"].find_one(
             query, sort=[("_ingestTimestamp", -1)])
@@ -245,14 +236,13 @@ def _compare(pg_row: dict | None, mongo_doc: dict | None) -> list[ComparisonRow]
 @router.get("/{flight_number}/compare", response_model=ComparisonResult)
 def compare_flight_data(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code (e.g. BAH)"),
-    date: str = Query(None, description="Flight date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code (e.g. BAH)"),
+    date: str = Query(..., description="Flight date YYYY-MM-DD"),
     seq: int = Query(None, description="Flight sequence number"),
 ):
     """Compare flight data between PostgreSQL OTP and MongoDB Sabre side-by-side."""
     validate_flight_number(flight_number)
-    if date:
-        validate_date(date)
+    require_departure(origin, date)
 
     # Query both databases in parallel
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -304,16 +294,13 @@ def _parse_pg_pax_counts(counts) -> dict:
     return result
 
 
-def _fetch_mongo_pax(flight_number: str, flight_date: str | None,
-                     origin: str | None) -> dict | None:
+def _fetch_mongo_pax(flight_number: str, flight_date: str,
+                     origin: str) -> dict | None:
     """Fetch passenger_list doc from MongoDB."""
     try:
         db = get_db()
-        query: dict = {"flightNumber": flight_number}
-        if origin:
-            query["origin"] = origin
-        if flight_date:
-            query["departureDate"] = flight_date
+        query: dict = {"flightNumber": flight_number,
+                       "origin": origin, "departureDate": flight_date}
 
         doc = db["passenger_list"].find_one(
             query, sort=[("fetchedAt", -1)])
@@ -572,15 +559,14 @@ def _compare_passengers(pg_row: dict | None, mongo_doc: dict | None) -> list[Pas
 @router.get("/{flight_number}/passengers", response_model=PassengerComparisonResult)
 def compare_passenger_data(
     flight_number: str,
-    origin: str = Query(None, description="Departure airport code (e.g. BAH)"),
-    date: str = Query(None, description="Flight date YYYY-MM-DD"),
+    origin: str = Query(..., description="Departure airport code (e.g. BAH)"),
+    date: str = Query(..., description="Flight date YYYY-MM-DD"),
     seq: int = Query(
         None, description="Flight sequence number (for PG lookup)"),
 ):
     """Compare passenger data between PostgreSQL OTP and MongoDB Sabre."""
     validate_flight_number(flight_number)
-    if date:
-        validate_date(date)
+    require_departure(origin, date)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         pg_future = pool.submit(_fetch_pg, flight_number, date, origin, seq)
