@@ -127,7 +127,7 @@ def _fetch_pg(flight_number: str, flight_date: str | None,
     sql = _PG_QUERY
     params: list = [flight_number]
 
-    if seq:
+    if seq is not None:
         sql += " AND flight_sequence_number = %s"
         params.append(seq)
     if flight_date:
@@ -147,9 +147,76 @@ def _fetch_pg(flight_number: str, flight_date: str | None,
         return None
 
 
+def _departure_from_flights(flight_number: str, flight_date: str | None,
+                            origin: str | None, seq: int) -> tuple[str, str] | None:
+    """Find the single ingested departure tagged with ``seq`` in the flights collection."""
+    query: dict = {"flightNumber": flight_number, "flightSequenceNumber": seq}
+    if origin:
+        query["origin"] = origin
+    if flight_date:
+        query["departureDate"] = flight_date
+    try:
+        docs = list(get_db()["flights"].find(
+            query, {"origin": 1, "departureDate": 1}).limit(2))
+    except Exception:
+        logger.exception("MongoDB flights lookup failed for %s", flight_number)
+        return None
+    departures = {(d.get("origin"), d.get("departureDate")) for d in docs}
+    if len(departures) != 1:
+        return None
+    dep_origin, dep_date = departures.pop()
+    if not dep_origin or not dep_date:
+        return None
+    return dep_origin, dep_date
+
+
+def _fetch_pg_and_departure(flight_number: str, flight_date: str | None,
+                            origin: str | None, seq: int
+                            ) -> tuple[dict | None, tuple[str, str] | None]:
+    """Fetch the OTP row for ``seq`` and the departure (origin, date) it belongs to.
+
+    Sabre documents carry no sequence number, so the Sabre side of a
+    sequence-scoped comparison must be restricted to this departure. Returns
+    a ``None`` departure when it cannot be pinned to exactly one.
+    """
+    pg_row = _fetch_pg(flight_number, flight_date, origin, seq)
+    dep_origin = origin
+    dep_date = flight_date
+    if pg_row:
+        dep_origin = (pg_row.get("scheduled_origin") or "").strip() or origin
+        dep_date = _ts(pg_row.get("flight_date")) or flight_date
+    if dep_origin and dep_date:
+        return pg_row, (dep_origin, dep_date)
+    return pg_row, _departure_from_flights(flight_number, dep_date, dep_origin, seq)
+
+
+def _fetch_both(flight_number: str, flight_date: str | None, origin: str | None,
+                seq: int | None, fetch_mongo
+                ) -> tuple[dict | None, dict | None, str | None, str | None]:
+    """Fetch the OTP row and the matching Sabre document.
+
+    Returns ``(pg_row, mongo_doc, origin, date)`` where origin/date describe
+    the departure the Sabre document was restricted to.
+    """
+    if seq is None:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            pg_future = pool.submit(
+                _fetch_pg, flight_number, flight_date, origin, None)
+            mongo_future = pool.submit(
+                fetch_mongo, flight_number, flight_date, origin)
+            return pg_future.result(), mongo_future.result(), origin, flight_date
+
+    pg_row, departure = _fetch_pg_and_departure(
+        flight_number, flight_date, origin, seq)
+    if departure is None:
+        return pg_row, None, origin, flight_date
+    dep_origin, dep_date = departure
+    return pg_row, fetch_mongo(flight_number, dep_date, dep_origin), dep_origin, dep_date
+
+
 def _fetch_mongo(flight_number: str, flight_date: str | None,
                  origin: str | None) -> dict | None:
-    """Fetch flight_status doc from MongoDB."""
+    """Fetch flight_status doc from MongoDB, with its sequence from the flights collection."""
     try:
         db = get_db()
         query: dict = {"flightNumber": flight_number}
@@ -162,6 +229,17 @@ def _fetch_mongo(flight_number: str, flight_date: str | None,
             query, sort=[("_ingestTimestamp", -1)])
         if doc:
             doc.pop("_id", None)
+            flight_query: dict = {
+                "flightNumber": doc.get("flightNumber", flight_number),
+                "origin": doc.get("origin"),
+                "departureDate": doc.get("departureDate"),
+            }
+            if doc.get("airline"):
+                flight_query["airline"] = doc["airline"]
+            flight = db["flights"].find_one(
+                flight_query, {"flightSequenceNumber": 1})
+            doc["flightSequenceNumber"] = (
+                flight.get("flightSequenceNumber") if flight else None)
         return doc
     except Exception:
         logger.exception("MongoDB query failed for %s", flight_number)
@@ -254,12 +332,8 @@ def compare_flight_data(
     if date:
         validate_date(date)
 
-    # Query both databases in parallel
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pg_future = pool.submit(_fetch_pg, flight_number, date, origin, seq)
-        mongo_future = pool.submit(_fetch_mongo, flight_number, date, origin)
-        pg_row = pg_future.result()
-        mongo_doc = mongo_future.result()
+    pg_row, mongo_doc, origin, date = _fetch_both(
+        flight_number, date, origin, seq, _fetch_mongo)
 
     pg_found = pg_row is not None
     mongo_found = mongo_doc is not None
@@ -582,12 +656,8 @@ def compare_passenger_data(
     if date:
         validate_date(date)
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pg_future = pool.submit(_fetch_pg, flight_number, date, origin, seq)
-        mongo_future = pool.submit(
-            _fetch_mongo_pax, flight_number, date, origin)
-        pg_row = pg_future.result()
-        mongo_doc = mongo_future.result()
+    pg_row, mongo_doc, origin, date = _fetch_both(
+        flight_number, date, origin, seq, _fetch_mongo_pax)
 
     pg_found = pg_row is not None
     mongo_found = mongo_doc is not None
