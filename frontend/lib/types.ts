@@ -507,6 +507,7 @@ export interface GroupBooking {
   totalMembers: number;
   namedMembers: number;
   unnamedMembers: number;
+  /** Checked in and not yet boarded; boarded members are counted only in `boarded`. */
   checkedIn: number;
   boarded: number;
   members?: GroupBookingMember[];

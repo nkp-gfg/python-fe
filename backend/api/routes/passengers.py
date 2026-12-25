@@ -359,10 +359,10 @@ def get_group_bookings(
             g["unnamedMembers"] += 1
         else:
             g["namedMembers"] += 1
-        if p.get("isCheckedIn"):
-            g["checkedIn"] += 1
         if p.get("isBoarded"):
             g["boarded"] += 1
+        elif p.get("isCheckedIn"):
+            g["checkedIn"] += 1
         g["members"].append({
             "lastName": p.get("lastName", ""),
             "firstName": p.get("firstName", ""),
@@ -415,10 +415,10 @@ def get_group_bookings(
                     g["unnamedMembers"] += 1
                 else:
                     g["namedMembers"] += 1
-                if stored_pax.get("isCheckedIn"):
-                    g["checkedIn"] += 1
                 if stored_pax.get("isBoarded"):
                     g["boarded"] += 1
+                elif stored_pax.get("isCheckedIn"):
+                    g["checkedIn"] += 1
                 g["members"].append({
                     "lastName": name.get("LastName", ""),
                     "firstName": name.get("FirstName", ""),

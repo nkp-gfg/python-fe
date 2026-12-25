@@ -1313,10 +1313,10 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
                     g["unnamedMembers"] += 1
                 else:
                     g["namedMembers"] += 1
-                if px.get("isCheckedIn"):
-                    g["checkedIn"] += 1
                 if px.get("isBoarded"):
                     g["boarded"] += 1
+                elif px.get("isCheckedIn"):
+                    g["checkedIn"] += 1
                 g["members"].append({
                     "lastName": px.get("lastName", ""),
                     "firstName": px.get("firstName", ""),
@@ -1355,6 +1355,14 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
                             "isUnnamed": is_unnamed,
                             "seat": px.get("seat", ""),
                         })
+                # Documents ingested before checkedIn excluded boarded members
+                # store an inclusive counter, so recount from the members.
+                members = gb.get("members") or []
+                if members:
+                    gb["boarded"] = sum(1 for m in members if m.get("isBoarded"))
+                    gb["checkedIn"] = sum(
+                        1 for m in members
+                        if m.get("isCheckedIn") and not m.get("isBoarded"))
         if group_bookings:
             group_booking_summary = {
                 "totalGroups": len(group_bookings),

@@ -1884,6 +1884,13 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                             {selectedGroupCode && (() => {
                               const group = dashboard.groupBookingSummary!.groups.find((g) => g.groupCode === selectedGroupCode);
                               if (!group) return null;
+                              const members = group.members ?? [];
+                              const groupBoarded = members.length > 0
+                                ? members.filter((m) => m.isBoarded).length
+                                : group.boarded;
+                              const groupAwaitingBoarding = members.length > 0
+                                ? members.filter((m) => m.isCheckedIn && !m.isBoarded).length
+                                : group.checkedIn;
                               return (
                                 <div className="flex-1 border rounded-lg bg-card overflow-y-auto">
                                   <div className="sticky top-0 z-10 bg-card border-b px-4 py-2.5 flex items-center justify-between">
@@ -1897,8 +1904,8 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                                     <div className="flex items-center gap-2">
                                       <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
                                         <span>{group.totalMembers} pax</span>
-                                        {group.boarded > 0 && <span className="text-emerald-500">{group.boarded} boarded</span>}
-                                        {group.checkedIn > 0 && <span className="text-blue-500">{group.checkedIn} CKIN</span>}
+                                        {groupBoarded > 0 && <span className="text-emerald-500">{groupBoarded} boarded</span>}
+                                        {groupAwaitingBoarding > 0 && <span className="text-blue-500">{groupAwaitingBoarding} checked in, not boarded</span>}
                                       </div>
                                       <button onClick={() => setSelectedGroupCode(null)} className="rounded p-0.5 text-muted-foreground hover:bg-muted/70 hover:text-foreground">
                                         <X className="h-3.5 w-3.5" />
