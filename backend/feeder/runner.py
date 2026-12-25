@@ -33,6 +33,7 @@ from backend.sabre import templates
 import json
 import sys
 import os
+from datetime import datetime
 
 import structlog
 from dotenv import load_dotenv
@@ -106,6 +107,21 @@ def _get_sabre_business_error(raw_data):
         "code": code,
         "messages": messages,
     }
+
+
+def _local_departure_time(dep_date, dep_dt):
+    """Time of day from departureDateTime, only when it is a naive timestamp on dep_date.
+
+    Offset-aware values (e.g. UTC) and timestamps on another calendar day are not
+    the flight's local departure time, so the schedule lookup falls back to 00:00.
+    """
+    try:
+        parsed = datetime.fromisoformat(str(dep_dt))
+    except (TypeError, ValueError):
+        return None
+    if parsed.tzinfo is not None or parsed.date().isoformat() != str(dep_date):
+        return None
+    return parsed.time()
 
 
 def _validate_live_flight_payload(flight_info, flight_sequence_number, raw_data):
@@ -610,8 +626,10 @@ def run_feeder(flights, progress_callback=None):
             schedule_doc = None
             try:
                 raw, xml, meta = client.verify_flight_details(
-                    airline, fn, dep_date, origin="", destination="")
-                schedule_doc = convert_schedule(raw, airline, fn, dep_date)
+                    airline, fn, dep_date, origin="", destination="",
+                    departure_time=_local_departure_time(dep_date, dep_dt))
+                schedule_doc = convert_schedule(
+                    raw, airline, fn, meta["departureDate"])
 
                 # Store raw request
                 storage.store_raw_request(

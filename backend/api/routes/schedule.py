@@ -5,9 +5,11 @@ Provides:
   POST /flights/schedule/lookup            — live Sabre lookup (min input, max output)
 """
 
+from datetime import date
+
 import structlog
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from backend.api.database import get_db
@@ -46,6 +48,14 @@ class ScheduleLookupRequest(BaseModel):
         ..., pattern=r"^\d{4}-\d{2}-\d{2}$",
         description="Departure date YYYY-MM-DD",
     )
+
+    @field_validator("departureDate")
+    @classmethod
+    def _real_calendar_date(cls, value: str) -> str:
+        parsed = date.fromisoformat(value)
+        if not 1900 <= parsed.year <= 2099:
+            raise ValueError("departureDate year must be between 1900 and 2099")
+        return value
 
 
 class ScheduleSegment(BaseModel):
@@ -126,14 +136,14 @@ async def lookup_schedule(payload: ScheduleLookupRequest):
                 destination="",
             )
             schedule_doc = convert_schedule(
-                raw, payload.airline, payload.flightNumber, payload.departureDate)
+                raw, payload.airline, payload.flightNumber, meta["departureDate"])
 
             # Store raw request for audit
             flight_info = {
                 "airline": payload.airline,
                 "flightNumber": payload.flightNumber,
                 "origin": schedule_doc.get("origin", ""),
-                "departureDate": payload.departureDate,
+                "departureDate": meta["departureDate"],
             }
             storage.store_raw_request(
                 api_type="FlightSchedule",
