@@ -5,7 +5,7 @@ for a given date range to produce operational & business intelligence dashboards
 """
 
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional, Tuple
 
 import structlog
 from fastapi import APIRouter, HTTPException, Query
@@ -18,60 +18,98 @@ router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 # ── Helpers ───────────────────────────────────────────────────────────────
 
-def _flight_match(date_from: str, date_to: str, origin: Optional[str],
-                  flight_number: Optional[str],
-                  destination: Optional[str] = None) -> dict:
-    """Build $match for the *flights* collection.
-    Note: flights collection does not store destination directly."""
+FlightKey = Tuple[str, str, str]
+
+
+def _destination_flight_keys(db, date_from: str, date_to: str,
+                             origin: Optional[str],
+                             flight_number: Optional[str],
+                             destination: str) -> List[FlightKey]:
+    """Return (flightNumber, origin, departureDate) keys whose latest
+    passenger_list arrives at *destination*.
+
+    Only passenger_list stores the arrival airport, so flights, reservations
+    and changes are scoped to these keys.
+    """
     m: dict = {"departureDate": {"$gte": date_from, "$lte": date_to}}
     if origin:
         m["origin"] = origin
     if flight_number:
         m["flightNumber"] = flight_number
-    # destination not stored on flights collection — skip
-    return m
+    pipeline = [
+        {"$match": m},
+        {"$sort": {"fetchedAt": -1}},
+        {"$group": {
+            "_id": {"flightNumber": "$flightNumber", "origin": "$origin", "departureDate": "$departureDate"},
+            "destination": {"$first": "$destination"},
+        }},
+        {"$match": {"destination": destination}},
+    ]
+    return [
+        (d["_id"]["flightNumber"], d["_id"]["origin"], d["_id"]["departureDate"])
+        for d in db.passenger_list.aggregate(pipeline, allowDiskUse=True)
+    ]
+
+
+def _scope_to_keys(m: dict, keys: Optional[List[FlightKey]],
+                   origin_field: str) -> dict:
+    """Restrict match *m* to the given flight keys (no-op when keys is None)."""
+    if keys is None:
+        return m
+    if not keys:
+        return {**m, "_id": {"$in": []}}
+    return {**m, "$or": [
+        {"flightNumber": fn, origin_field: orig, "departureDate": dep}
+        for fn, orig, dep in keys
+    ]}
+
+
+def _flight_match(date_from: str, date_to: str, origin: Optional[str],
+                  flight_number: Optional[str],
+                  keys: Optional[List[FlightKey]] = None) -> dict:
+    """Build $match for the *flights* collection."""
+    m: dict = {"departureDate": {"$gte": date_from, "$lte": date_to}}
+    if origin:
+        m["origin"] = origin
+    if flight_number:
+        m["flightNumber"] = flight_number
+    return _scope_to_keys(m, keys, "origin")
 
 
 def _pax_match(date_from: str, date_to: str, origin: Optional[str],
                flight_number: Optional[str],
-               destination: Optional[str] = None) -> dict:
+               keys: Optional[List[FlightKey]] = None) -> dict:
     """Build $match for *passenger_list* collection."""
     m: dict = {"departureDate": {"$gte": date_from, "$lte": date_to}}
     if origin:
         m["origin"] = origin
     if flight_number:
         m["flightNumber"] = flight_number
-    if destination:
-        m["destination"] = destination
-    return m
+    return _scope_to_keys(m, keys, "origin")
 
 
 def _res_match(date_from: str, date_to: str, origin: Optional[str],
                flight_number: Optional[str],
-               destination: Optional[str] = None) -> dict:
-    """Build $match for *reservations* collection.
-    Note: reservations does not store destination/arrivalAirport."""
+               keys: Optional[List[FlightKey]] = None) -> dict:
+    """Build $match for *reservations* collection."""
     m: dict = {"departureDate": {"$gte": date_from, "$lte": date_to}}
     if origin:
         m["departureAirport"] = origin
     if flight_number:
         m["flightNumber"] = flight_number
-    # destination not stored on reservations — skip
-    return m
+    return _scope_to_keys(m, keys, "departureAirport")
 
 
 def _change_match(date_from: str, date_to: str, origin: Optional[str],
                   flight_number: Optional[str],
-                  destination: Optional[str] = None) -> dict:
-    """Build $match for *changes* collection.
-    Note: changes does not store destination."""
+                  keys: Optional[List[FlightKey]] = None) -> dict:
+    """Build $match for *changes* collection."""
     m: dict = {"departureDate": {"$gte": date_from, "$lte": date_to}}
     if origin:
         m["origin"] = origin
     if flight_number:
         m["flightNumber"] = flight_number
-    # destination not stored on changes — skip
-    return m
+    return _scope_to_keys(m, keys, "origin")
 
 
 def _run_network_analytics(date_from: str, date_to: str,
@@ -82,10 +120,14 @@ def _run_network_analytics(date_from: str, date_to: str,
     """Run all analytics aggregations for a date range and return combined result."""
     db = get_db()
 
-    fm = _flight_match(date_from, date_to, origin, flight_number, destination)
-    pm = _pax_match(date_from, date_to, origin, flight_number, destination)
-    rm = _res_match(date_from, date_to, origin, flight_number, destination)
-    cm = _change_match(date_from, date_to, origin, flight_number, destination)
+    keys = _destination_flight_keys(
+        db, date_from, date_to, origin, flight_number, destination,
+    ) if destination else None
+
+    fm = _flight_match(date_from, date_to, origin, flight_number, keys)
+    pm = _pax_match(date_from, date_to, origin, flight_number, keys)
+    rm = _res_match(date_from, date_to, origin, flight_number, keys)
+    cm = _change_match(date_from, date_to, origin, flight_number, keys)
 
     # ── 1. Network Overview KPIs ──────────────────────────────────────────
     overview_pipeline = [
@@ -163,7 +205,7 @@ def _run_network_analytics(date_from: str, date_to: str,
 
     overview["totalPassengers"] = pax_totals.get("totalPassengers", 0)
     overview["totalSouls"] = pax_totals.get("totalSouls", 0)
-    overview["avgPassengersPerFlight"] = round(pax_totals.get("avgPax", 0), 1)
+    overview["avgPassengersPerFlight"] = round(pax_totals.get("avgPax") or 0, 1)
     overview["maxPassengersOnFlight"] = pax_totals.get("maxPax", 0)
     overview["economyPassengers"] = economy_pax
     overview["businessPassengers"] = business_pax
@@ -507,7 +549,8 @@ def _run_network_analytics(date_from: str, date_to: str,
     # ── Combine all analytics ─────────────────────────────────────────────
     return {
         "dateRange": {"from": date_from, "to": date_to},
-        "filters": {"origin": origin, "cabin": cabin, "flightNumber": flight_number},
+        "filters": {"origin": origin, "cabin": cabin, "flightNumber": flight_number,
+                    "destination": destination},
         "overview": overview,
         "routePerformance": route_performance,
         "bookingClassDistribution": booking_class_distribution,
