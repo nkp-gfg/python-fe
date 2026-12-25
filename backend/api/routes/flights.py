@@ -1828,7 +1828,7 @@ def _compute_phase_summary(passengers, gender_lookup=None):
     state = analysis.get("stateBreakdown", {})
     return {
         "totalPassengers": len(passengers),
-        "adults": sum(1 for p in passengers if not p.get("isChild") and not p.get("hasInfant", False) or True) - 0,
+        "adults": sum(1 for p in passengers if not p.get("isChild")),
         "adultCount": len(passengers) - sum(1 for p in passengers if p.get("isChild")),
         "childCount": sum(1 for p in passengers if p.get("isChild")),
         "infantCount": sum(1 for p in passengers if p.get("hasInfant")),
