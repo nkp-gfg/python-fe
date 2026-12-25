@@ -15,7 +15,9 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
-from backend.feeder.runner import run_feeder
+from backend.feeder.runner import (
+    FLIGHT_SEQUENCE_MAX, FLIGHT_SEQUENCE_MIN, InvalidFlightInputError, run_feeder,
+)
 from backend.api.redis_client import create_job, get_job
 
 logger = structlog.get_logger(__name__)
@@ -74,6 +76,8 @@ class SabreIngestRequest(BaseModel):
     )
     flightSequenceNumber: int | None = Field(
         default=None,
+        ge=FLIGHT_SEQUENCE_MIN,
+        le=FLIGHT_SEQUENCE_MAX,
         description="PostgreSQL flight_sequence_number from otp.flight_xml_current",
     )
     serviceTypeCode: str | None = Field(
@@ -172,6 +176,8 @@ async def ingest_flight(payload: SabreIngestRequest):
     feeder_payload = payload.model_dump(mode="json")
     try:
         result = await run_in_threadpool(run_feeder, [feeder_payload])
+    except InvalidFlightInputError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.exception("Ingestion failed for %s%s",
                          payload.airline, payload.flightNumber)

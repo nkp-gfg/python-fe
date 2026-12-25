@@ -53,6 +53,7 @@ async def lifespan(app: FastAPI):
 
     yield
     # Shutdown: close connections
+    feeder_storage.close()
     close_db()
     close_pg_pool()
     close_redis()
