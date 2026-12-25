@@ -864,6 +864,8 @@ export interface ReservationSegment {
   flightNumber: string;
   bookingClass: string;
   status: string;
+  /** Sabre display-only segment; its action code does not mean a confirmed booking. */
+  informational?: boolean;
   // Enriched fields
   isCodeShare?: boolean;
   equipmentType?: string;

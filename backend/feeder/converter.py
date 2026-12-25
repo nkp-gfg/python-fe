@@ -37,6 +37,15 @@ def _safe_int(val, default=0):
         return default
 
 
+def _xsd_bool(val):
+    """Read an xsd:boolean element value ("true"/"1"), tolerating attribute dicts."""
+    if isinstance(val, dict):
+        val = val.get("#text")
+    if isinstance(val, bool):
+        return val
+    return str(val or "").strip().lower() in ("true", "1")
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -564,6 +573,7 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                     "flightNumber": air.get("FlightNumber", ""),
                     "bookingClass": air.get("ClassOfService", ""),
                     "status": air.get("ActionCode", ""),
+                    "informational": _xsd_bool(air.get("Informational")),
                     "isCodeShare": str(air.get("@CodeShare", "false")).lower() == "true",
                     "equipmentType": air.get("EquipmentType", ""),
                     "operatingAirline": air.get("OperatingAirlineCode", ""),
