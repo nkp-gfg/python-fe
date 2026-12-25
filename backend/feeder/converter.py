@@ -30,6 +30,15 @@ def _ensure_list(val):
     return [val]
 
 
+def _text(val):
+    """Element text from xmltodict: None for empty elements, dict when attributed."""
+    if val is None:
+        return ""
+    if isinstance(val, dict):
+        return str(val.get("#text") or "")
+    return str(val)
+
+
 def _safe_int(val, default=0):
     try:
         return int(val)
@@ -929,6 +938,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 ae_details.append({
                     "itemId": ae.get("ItemID", ""),
                     "groupCode": ae.get("ATPCOGroupCode", ""),
+                    "subCode": _text(ae.get("ATPCOSubCode")),
+                    "description": _text(ae.get("Description")),
                     "statusCode": ae.get("StatusCode", ""),
                     "usedEMD": ae.get("UsedEMD", ""),
                     "quantity": _safe_int(ae.get("Quantity")),
