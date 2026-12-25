@@ -40,7 +40,6 @@ interface ReadinessScore {
   boarding: number;
   docs: number;
   tickets: number;
-  bags: number;
 }
 
 interface DecisionBriefingProps {
@@ -55,18 +54,18 @@ function computeReadinessScore(insights: FlightInsights): ReadinessScore {
   const boarding = insights.boardingPasses.issuedPct;
   const docs = insights.documentCompliance.DOCS.pct;
   const tickets = insights.ticketStatus.ticketPct;
-  const bags = insights.baggage.dataAvailablePct;
 
-  // Weighted composite: seats and boarding are most critical for departure
+  // Weighted composite: seats and boarding are most critical for departure.
+  // Baggage is deliberately not weighted: the stored bag data says nothing
+  // about whether a passenger is ready to depart (carry-on only is normal).
   const overall = Math.round(
-    seats * 0.30 +
-    boarding * 0.25 +
-    tickets * 0.20 +
-    docs * 0.15 +
-    bags * 0.10
+    (seats * 0.30 +
+      boarding * 0.25 +
+      tickets * 0.20 +
+      docs * 0.15) / 0.90
   );
 
-  return { overall, seats, boarding, docs, tickets, bags };
+  return { overall, seats, boarding, docs, tickets };
 }
 
 // ─── Decision Engine ──────────────────────────────────────────────
@@ -308,7 +307,6 @@ function ReadinessGauge({ score }: { score: ReadinessScore }) {
     { label: "Boarding", value: score.boarding, color: "text-violet-500" },
     { label: "Tickets", value: score.tickets, color: "text-amber-500" },
     { label: "DOCS", value: score.docs, color: "text-blue-500" },
-    { label: "Bags", value: score.bags, color: "text-emerald-500" },
   ];
 
   return (
