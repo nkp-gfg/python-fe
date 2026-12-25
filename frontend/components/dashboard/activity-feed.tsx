@@ -96,6 +96,12 @@ const categoryConfig: Record<FlightEventCategory, {
     bgColor: "bg-indigo-100 dark:bg-indigo-900/30",
     label: "Gate",
   },
+  flight: { 
+    icon: Plane, 
+    color: "text-slate-600", 
+    bgColor: "bg-slate-100 dark:bg-slate-900/30",
+    label: "Flight Ops",
+  },
   flight_ops: { 
     icon: Plane, 
     color: "text-slate-600", 
