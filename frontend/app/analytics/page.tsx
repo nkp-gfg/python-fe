@@ -428,6 +428,24 @@ export default function AnalyticsPage() {
     return list;
   }, [flightsInRange, dateFilter, statusFilter, flightSearch, relativeDateMap]);
 
+  /* ── the full FlightListItem for the selected flight ── */
+  const selectedFlightItem = useMemo(() => {
+    if (!selectedFlight || !flights) return null;
+    return flights.find((f) =>
+      f.flightNumber === selectedFlight &&
+      f.origin === selectedOrigin &&
+      (!selectedDate || f.departureDate === selectedDate)
+    ) ?? null;
+  }, [flights, selectedFlight, selectedOrigin, selectedDate]);
+
+  /* ── a selected departure pins the analytics window to the date shown on its card ── */
+  const selectedDepartureDate = selectedFlight
+    ? (selectedDate || selectedFlightItem?.departureDate || "")
+    : "";
+  const departurePending = !!selectedFlight && !selectedDepartureDate && !flights;
+  const requestFromStr = selectedDepartureDate || dateFromStr;
+  const requestToStr = selectedDepartureDate || dateToStr;
+
   /* ── fetch analytics data with filters ── */
   const filters = useMemo(() => ({
     ...(selectedOrigin ? { origin: selectedOrigin } : {}),
@@ -437,8 +455,9 @@ export default function AnalyticsPage() {
   }), [selectedOrigin, selectedCabin, selectedFlight, selectedDestination]);
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey: ["network-analytics", dateFromStr, dateToStr, filters],
-    queryFn: () => fetchNetworkAnalytics(dateFromStr, dateToStr, filters),
+    queryKey: ["network-analytics", requestFromStr, requestToStr, filters],
+    queryFn: () => fetchNetworkAnalytics(requestFromStr, requestToStr, filters),
+    enabled: !departurePending,
     staleTime: 60_000,
   });
 
@@ -452,16 +471,6 @@ export default function AnalyticsPage() {
     setSelectedDate("");
     setFlightSearch("");
   };
-
-  /* ── the full FlightListItem for the selected flight ── */
-  const selectedFlightItem = useMemo(() => {
-    if (!selectedFlight || !flights) return null;
-    return flights.find((f) =>
-      f.flightNumber === selectedFlight &&
-      f.origin === selectedOrigin &&
-      (!selectedDate || f.departureDate === selectedDate)
-    ) ?? null;
-  }, [flights, selectedFlight, selectedOrigin, selectedDate]);
 
   return (
     <div className="flex h-screen flex-col bg-background">
