@@ -204,7 +204,7 @@ function DocumentComplianceInfo() {
         <h3 className="text-lg font-semibold">Document Compliance (APIS)</h3>
         <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
           Tracks APIS (Advance Passenger Information System) document submission rates.
-          <strong> DOCS</strong> = passport/travel document, <strong>DOCV</strong> = visa,
+          <strong> DOCS</strong> = passport/travel document, <strong>DOCV</strong> = travel documents verified,
           <strong> DOCA</strong> = destination address.
         </p>
       </div>
@@ -357,7 +357,7 @@ function EditCodesInfo() {
       </div>
       <Section title="What It Shows" icon={<Info className="h-4 w-4 text-blue-500" />}>
         <p>Common codes include: <FieldBadge name="ET" /> (e-ticket), <FieldBadge name="DOCS" /> (passport),
-          <FieldBadge name="DOCV" /> (visa), <FieldBadge name="FF" /> (frequent flyer),
+          <FieldBadge name="DOCV" /> (documents verified), <FieldBadge name="FF" /> (frequent flyer),
           <FieldBadge name="CHD" /> (child), <FieldBadge name="INF" /> (infant),
           <FieldBadge name="WCHR" /> (wheelchair ramp), <FieldBadge name="WCHC" /> (wheelchair cabin).</p>
       </Section>
