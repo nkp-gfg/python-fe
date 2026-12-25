@@ -72,6 +72,7 @@ def _flight_status_metrics(data):
         "status": data.get("status", ""),
         "gate": data.get("gate", ""),
         "terminal": data.get("terminal", ""),
+        "bagCheckInOption": data.get("bagCheckInOption", ""),
     }
 
 

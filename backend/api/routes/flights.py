@@ -1777,6 +1777,7 @@ def list_flights(
             "status": r.get("status"),
             "gate": r.get("gate"),
             "aircraft": r.get("aircraft"),
+            "bagCheckInOption": r.get("bagCheckInOption", ""),
             "schedule": r.get("schedule"),
             "passengerCounts": r.get("passengerCounts"),
             "jumpSeat": r.get("jumpSeat"),
