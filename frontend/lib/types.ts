@@ -44,6 +44,7 @@ export interface FlightListItem {
   status: string;
   gate: string;
   aircraft: Aircraft;
+  checkinRuleNumber?: string;
   schedule: Schedule;
   passengerCounts: Record<string, ClassCounts>;
   jumpSeat: JumpSeat;
@@ -817,6 +818,7 @@ export interface FlightStatusRecord {
   status: string;
   timeToDeparture?: number;
   aircraft: Aircraft;
+  checkinRuleNumber?: string;
   schedule: Schedule;
   gate: string;
   terminal: string;

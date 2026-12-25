@@ -164,6 +164,7 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
             "configNumber": itin.get("AircraftConfigNumber", ""),
             "seatConfig": itin.get("SeatConfig", ""),
         },
+        "checkinRuleNumber": itin.get("CheckinRuleNumber") or "",
         "schedule": {
             "scheduledDeparture": _combine_datetime(
                 itin.get('ScheduledDepartureDate', '') or itin.get(
