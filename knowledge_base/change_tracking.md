@@ -25,7 +25,7 @@ DIFF_FUNCTIONS = {
 - **Primary:** `{PNR}|{lastName}|{firstName}`
 - **Staff fallback** (no PNR): `LINE:{lineNumber}|{lastName}|{firstName}`
 
-## All Change Types (22)
+## All Change Types (23)
 
 ### Flight Status Changes (`diff_flight_status`)
 
@@ -35,6 +35,7 @@ DIFF_FUNCTIONS = {
 | `GATE_CHANGE` | `gate` field differs | oldValue/newValue = gate string |
 | `TERMINAL_CHANGE` | `terminal` field differs | oldValue/newValue |
 | `BOARDING_TIME_CHANGE` | `boardingTime` field differs | oldValue/newValue |
+| `AUTO_ON_BOARD_CHANGE` | Sabre `AutoOn` (`automaticOnBoard`) differs | oldValue/newValue = AutoOn text; metadata: automaticBoardingInProgress |
 | `JUMPSEAT_CHANGE` | Cockpit or cabin jump seat counts change | metadata: jumpSeatType, field |
 | `COUNT_CHANGE` | Per-class booked/onBoard/boardingPasses change | field = `{class}.{metric}` |
 
