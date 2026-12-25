@@ -1180,10 +1180,8 @@ export interface ProgressSeries {
 
 export interface FlightMilestone {
   timestamp: string;
-  status: string;
-  type: string;
-  label: string;
-  previousStatus?: string;
+  status: string | null;
+  previousStatus?: string | null;
 }
 
 export interface BoardingProgressResponse {

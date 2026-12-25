@@ -14,6 +14,7 @@ import {
 import { fetchBoardingProgress } from "@/lib/api";
 import { buildBoardingProgressAreaOption } from "@/components/dashboard/echarts-option-builders";
 import { EChart } from "@/components/ui/echarts";
+import { getStatusColor } from "@/components/dashboard/workbench-utils";
 import type { BoardingProgressResponse, ProgressDataPoint, FlightMilestone } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -35,16 +36,19 @@ function formatTime(ts: string): string {
 }
 
 function MilestoneItem({ milestone }: { milestone: FlightMilestone }) {
+  const status = milestone.status || "\u2014";
+  const previousStatus = milestone.previousStatus || "\u2014";
   return (
     <div className="flex items-center gap-2">
-      <div className={cn(
-        "h-2 w-2 rounded-full",
-        milestone.type === "departure" ? "bg-purple-500" :
-        milestone.type === "boarding_start" ? "bg-indigo-500" :
-        milestone.type === "boarding_complete" ? "bg-emerald-500" :
-        "bg-slate-500"
-      )} />
-      <span className="text-xs text-muted-foreground">{milestone.label}</span>
+      <span className="text-xs text-muted-foreground">Status</span>
+      <span className="text-xs font-mono text-muted-foreground">{previousStatus}</span>
+      <span className="text-xs text-muted-foreground">{"\u2192"}</span>
+      <Badge
+        variant="outline"
+        className={cn("px-1.5 py-0 text-[10px] font-semibold border-transparent", getStatusColor(milestone.status ?? ""))}
+      >
+        {status}
+      </Badge>
       <span className="text-xs font-mono">{formatTime(milestone.timestamp)}</span>
     </div>
   );
@@ -275,9 +279,9 @@ export function BoardingProgress({
         {(data.milestones ?? []).length > 0 && (
           <div className="mt-4 pt-4 border-t space-y-2">
             <span className="text-xs font-medium text-muted-foreground uppercase">Milestones</span>
-            {data.milestones.map((m) => (
+            {data.milestones.map((m, index) => (
               <MilestoneItem 
-                key={`${m.type}-${m.timestamp}`}
+                key={`${m.timestamp}-${index}`}
                 milestone={m}
               />
             ))}
