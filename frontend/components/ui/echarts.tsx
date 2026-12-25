@@ -7,9 +7,16 @@ import { cn } from "@/lib/utils"
 
 type EChartInstance = ReturnType<Awaited<typeof import("echarts")>["init"]>
 
+// Each option is a complete chart description, so it must replace the previous
+// one: ECharts' default merge keeps series and components the new option omits.
 const DEFAULT_SET_OPTION_OPTS = {
+  notMerge: true,
   lazyUpdate: true,
 } as const
+
+function resolveSetOptionOpts(opts: Record<string, unknown>) {
+  return { notMerge: true, ...opts }
+}
 
 export type EChartProps = {
   option: EChartsOption
@@ -57,7 +64,7 @@ function EChartInner({
         chart.showLoading()
       } else {
         chart.hideLoading()
-        chart.setOption(option, setOptionOpts)
+        chart.setOption(option, resolveSetOptionOpts(setOptionOpts))
         chart.resize()
       }
 
@@ -86,7 +93,7 @@ function EChartInner({
     }
 
     chart.hideLoading()
-    chart.setOption(option, setOptionOpts)
+    chart.setOption(option, resolveSetOptionOpts(setOptionOpts))
     chart.resize()
   }, [loading, option, setOptionOpts])
 
