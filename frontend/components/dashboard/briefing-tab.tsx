@@ -150,7 +150,7 @@ function generateDecisions(
       severity: "info",
       title: "Class Mismatch Detected",
       metric: `${insights.classMismatch.upgrades} up, ${insights.classMismatch.downgrades} down`,
-      description: `${insights.classMismatch.upgrades} seated above booked class, ${insights.classMismatch.downgrades} below.`,
+      description: `${insights.classMismatch.upgrades} held in a cabin above booked class, ${insights.classMismatch.downgrades} below.`,
       action: insights.classMismatch.downgrades > 0
         ? "Prioritize re-seating downgraded passengers. Consider complimentary upgrades."
         : "Verify upgrade authorization with Revenue Integrity.",

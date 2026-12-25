@@ -1016,21 +1016,28 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
         "riskPct": round(at_risk / connecting * 100, 1) if connecting else 0,
     }
 
-    # ── 24. Desired vs actual booking class (upgrade/downgrade) ──
+    # ── 24. Booked class vs held cabin (upgrade/downgrade) ──
+    # desiredBookingClass is the class a passenger has *requested* (Sabre
+    # upgrade/priority list), not the class they booked, so it must not feed
+    # this counter; requests are reported under standbyUpgrade instead.
     upgrade_count = 0
     downgrade_count = 0
     class_mismatch = 0
+    biz_classes = {"J", "C", "D", "I", "R"}
+    cabin_tiers = {"J": "business", "Y": "economy"}
     for px in passengers:
-        desired = px.get("desiredBookingClass", "")
-        actual = px.get("bookingClass", "")
-        if desired and actual and desired != actual:
-            class_mismatch += 1
-            # Simple heuristic: J > Y means upgrade to business
-            biz_classes = {"J", "C", "D", "I", "R"}
-            if actual in biz_classes and desired not in biz_classes:
-                upgrade_count += 1
-            elif desired in biz_classes and actual not in biz_classes:
-                downgrade_count += 1
+        booked = px.get("bookingClass", "")
+        held_tier = cabin_tiers.get(px.get("cabin", ""))
+        if not booked or held_tier is None:
+            continue
+        booked_tier = "business" if booked in biz_classes else "economy"
+        if booked_tier == held_tier:
+            continue
+        class_mismatch += 1
+        if held_tier == "business":
+            upgrade_count += 1
+        else:
+            downgrade_count += 1
     insights["classMismatch"] = {
         "total": class_mismatch,
         "upgrades": upgrade_count,
