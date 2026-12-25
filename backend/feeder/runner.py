@@ -211,6 +211,9 @@ def _pax_dedup_key(p):
 def _lookup_flight_sequence_number(flight_number, origin, departure_date):
     """Fallback: look up flight_sequence_number from PostgreSQL.
 
+    ``departure_date`` is the Sabre (local) departure date, which can differ
+    from ``flight_date`` for overnight flights.
+
     Returns the int sequence number or None if not found / PG unavailable.
     """
     try:
@@ -218,7 +221,8 @@ def _lookup_flight_sequence_number(flight_number, origin, departure_date):
         rows = query_all(
             "SELECT flight_sequence_number FROM otp.flight_xml_current "
             "WHERE flight_number = %s AND scheduled_origin = %s "
-            "AND flight_date = %s LIMIT 1",
+            "AND COALESCE(scheduled_departure_local::date, flight_date) = %s "
+            "LIMIT 1",
             (flight_number, origin, departure_date),
         )
         if rows:
