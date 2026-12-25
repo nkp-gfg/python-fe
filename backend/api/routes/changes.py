@@ -666,6 +666,11 @@ def get_flight_timeline(
 
     # Calculate summary stats
     stats = _calculate_flight_stats(changes)
+    timestamps = [e["timestamp"] for e in events if e["timestamp"]]
+    stats["timeRange"] = {
+        "first": timestamps[0] if timestamps else None,
+        "last": timestamps[-1] if timestamps else None,
+    }
 
     return {
         "flightNumber": flight_number,
