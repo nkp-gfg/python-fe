@@ -363,10 +363,12 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
                 g["unnamedMembers"] += 1
             else:
                 g["namedMembers"] += 1
-            if px.get("isCheckedIn"):
-                g["checkedIn"] += 1
+            # Sabre keeps CheckInStatus true after boarding; checkedIn is
+            # members still waiting to board so it never overlaps boarded.
             if px.get("isBoarded"):
                 g["boarded"] += 1
+            elif px.get("isCheckedIn"):
+                g["checkedIn"] += 1
     group_bookings = list(group_map.values())
 
     # Itinerary-level departure info
