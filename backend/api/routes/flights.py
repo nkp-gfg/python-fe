@@ -680,7 +680,21 @@ def _derive_flight_phase(fs, analysis):
     }
 
 
-def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary):
+def _sabre_special_meals(fs):
+    """Per-cabin SpecialMeals totals from the ACS flight-status passengerCounts.
+
+    Cabins stored before specialMeals was captured are left out rather than
+    reported as zero.
+    """
+    counts = (fs or {}).get("passengerCounts") or {}
+    return {
+        cls: c.get("specialMeals") or 0
+        for cls, c in counts.items()
+        if isinstance(c, dict) and "specialMeals" in c
+    }
+
+
+def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary, fs=None):
     """Compute 28 analytics insights from available data sources."""
     insights = {}
     total_pax = len(passengers)
@@ -911,6 +925,9 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
                     meal_codes[meal] = meal_codes.get(meal, 0) + 1
     insights["mealCodes"] = dict(
         sorted(meal_codes.items(), key=lambda x: -x[1]))
+    sabre_special_meals = _sabre_special_meals(fs)
+    insights["sabreSpecialMeals"] = sabre_special_meals
+    insights["sabreSpecialMealTotal"] = sum(sabre_special_meals.values())
 
     # ── 15. Boarding rate vs schedule ───────────────────────
     boarded_total = sum(1 for px in passengers if px.get("isBoarded"))
@@ -1366,14 +1383,15 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
 
     # --- Special requests & services summary from reservations ---
     special_requests_summary = None
-    if reservation_doc:
+    sabre_special_meals = _sabre_special_meals(fs)
+    if reservation_doc or sabre_special_meals:
         meal_counts = {}
         wheelchair_counts = {}
         total_emergency = 0
         total_ff = 0
         ff_tiers = {}
         booking_sources = {}
-        for rv in reservation_doc.get("reservations", []):
+        for rv in (reservation_doc or {}).get("reservations", []):
             # Booking channel
             pos = rv.get("pointOfSale", {})
             if isinstance(pos, dict) and pos:
@@ -1397,6 +1415,8 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
         special_requests_summary = {
             "specialMeals": meal_counts,
             "totalSpecialMeals": sum(meal_counts.values()),
+            "sabreSpecialMeals": sabre_special_meals,
+            "sabreTotalSpecialMeals": sum(sabre_special_meals.values()),
             "wheelchairs": wheelchair_counts,
             "totalWheelchairs": sum(wheelchair_counts.values()),
             "emergencyContacts": total_emergency,
@@ -1450,7 +1470,7 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
         "codeshareInfo": fs.get("codeshareInfo", []) if fs else [],
         "freeTextRemarks": fs.get("freeTextRemarks", []) if fs else [],
         "departureGate": pl.get("departureGate", "") if pl else "",
-        "insights": _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary) if pl and passengers else None,
+        "insights": _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary, fs) if pl and passengers else None,
     }
 
 
