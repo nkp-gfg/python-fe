@@ -1,4 +1,5 @@
 import type { FlightListItem } from "@/lib/types";
+import { aircraftTypeCode } from "@/lib/utils";
 import { Plane } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
@@ -55,7 +56,7 @@ export function FlightHeader({ flightStatus: fs, flightNumber }: Props) {
       {/* Aircraft box */}
       <div className="ml-auto flex items-center gap-2 border border-border rounded-lg px-4 py-2 text-sm bg-card">
         <Plane className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-        <span className="font-bold">{fs.aircraft?.type}</span>
+        <span className="font-bold">{aircraftTypeCode(fs.aircraft?.type)}</span>
         {fs.aircraft?.registration && (
           <span className="text-muted-foreground">
             · {fs.aircraft.registration}
