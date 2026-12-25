@@ -31,6 +31,35 @@ def _pax_key(passenger):
     return f"LINE:{line}|{last}|{first}"
 
 
+_CABIN_RANK = {"Y": 0, "J": 1, "F": 2}
+
+# F above business letters above economy fare buckets. Letters outside these
+# sets have no known order, so a move between them has no direction.
+_BOOKING_CLASS_RANK = {
+    **{c: 0 for c in ("Y", "B", "H", "K", "W", "V", "S", "Q", "N", "O", "X", "G", "M", "L", "U", "T")},
+    **{c: 1 for c in ("J", "C", "D", "I", "R", "Z")},
+    "F": 2,
+}
+
+
+def _rank_direction(ranks, old_value, new_value):
+    old_rank = ranks.get(str(old_value or "").strip().upper())
+    new_rank = ranks.get(str(new_value or "").strip().upper())
+    if old_rank is None or new_rank is None or old_rank == new_rank:
+        return None
+    return "UPGRADE" if new_rank > old_rank else "DOWNGRADE"
+
+
+def booking_class_direction(old_class, new_class):
+    """Return UPGRADE, DOWNGRADE, or None for a booking-class move."""
+    return _rank_direction(_BOOKING_CLASS_RANK, old_class, new_class)
+
+
+def cabin_direction(old_cabin, new_cabin):
+    """Return UPGRADE, DOWNGRADE, or None for a cabin move between known cabins."""
+    return _rank_direction(_CABIN_RANK, old_cabin, new_cabin)
+
+
 def _classify_upgrade_type(passenger):
     """
     Classify upgrade type from raw Sabre passenger data.
@@ -279,6 +308,10 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
                 "newCabin": a.get("cabin"),
                 "upgradeCode": a.get("upgradeCode"),
             }
+            direction = booking_class_direction(
+                b.get("bookingClass"), a.get("bookingClass"))
+            if direction:
+                metadata["direction"] = direction
             upgrade_type = _classify_upgrade_type(a)
             if upgrade_type:
                 metadata["upgradeType"] = upgrade_type

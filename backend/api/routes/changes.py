@@ -7,6 +7,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.differ import booking_class_direction, cabin_direction
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["changes"])
@@ -382,12 +383,12 @@ def get_passenger_timeline(
         change.pop("_id", None)
         change_type = change.get("changeType", "")
         detected_at = change.get("detectedAt", "")
-        metadata = change.get("metadata", {})
+        metadata = change.get("metadata") or {}
 
         event = {
             "timestamp": detected_at,
             "changeType": change_type,
-            "category": _categorize_event(change_type),
+            "category": _categorize_event(change),
             "description": _describe_event(change),
             "details": {
                 "field": change.get("field"),
@@ -399,7 +400,7 @@ def get_passenger_timeline(
         # Add upgrade-specific info
         if change_type in ("CABIN_CHANGE", "CLASS_CHANGE"):
             event["upgradeInfo"] = {
-                "direction": metadata.get("direction"),
+                "direction": _change_direction(change),
                 "upgradeType": metadata.get("upgradeType"),
                 "upgradeCode": metadata.get("upgradeCode"),
             }
@@ -436,15 +437,35 @@ def get_passenger_timeline(
     }
 
 
-def _categorize_event(change_type: str) -> str:
-    """Categorize change type for UI grouping."""
+def _change_direction(change: dict):
+    """UPGRADE, DOWNGRADE, or None for a cabin or booking-class change."""
+    change_type = change.get("changeType", "")
+    if change_type not in ("CABIN_CHANGE", "CLASS_CHANGE"):
+        return None
+    direction = (change.get("metadata") or {}).get("direction")
+    if direction in ("UPGRADE", "DOWNGRADE"):
+        return direction
+    # Records stored before class changes carried a direction.
+    if change_type == "CABIN_CHANGE":
+        return cabin_direction(change.get("oldValue"), change.get("newValue"))
+    return booking_class_direction(change.get("oldValue"), change.get("newValue"))
+
+
+def _categorize_event(change: dict) -> str:
+    """Categorize a change record for UI grouping."""
+    change_type = change.get("changeType", "")
+    if change_type in ("CABIN_CHANGE", "CLASS_CHANGE"):
+        direction = _change_direction(change)
+        if direction == "UPGRADE":
+            return "upgrade"
+        if direction == "DOWNGRADE":
+            return "downgrade"
+        return "booking"
     categories = {
         "PASSENGER_ADDED": "booking",
         "PASSENGER_REMOVED": "booking",
         "CHECKED_IN": "checkin",
         "BOARDED": "boarding",
-        "CABIN_CHANGE": "upgrade",
-        "CLASS_CHANGE": "upgrade",
         "UPGRADE_CONFIRMED": "upgrade",
         "SEAT_CHANGE": "seat",
         "BAG_COUNT_CHANGE": "baggage",
@@ -470,7 +491,7 @@ def _describe_event(change: dict) -> str:
     change_type = change.get("changeType", "")
     old_val = change.get("oldValue")
     new_val = change.get("newValue")
-    metadata = change.get("metadata", {})
+    metadata = change.get("metadata") or {}
 
     descriptions = {
         "PASSENGER_ADDED": "Passenger added to manifest",
@@ -483,13 +504,15 @@ def _describe_event(change: dict) -> str:
         return descriptions[change_type]
 
     if change_type == "CABIN_CHANGE":
-        direction = metadata.get("direction", "changed")
+        direction = _change_direction(change) or "changed"
         upgrade_type = metadata.get("upgradeType", "")
         type_str = f" ({upgrade_type})" if upgrade_type else ""
         return f"Cabin {direction.lower()}{type_str}: {old_val} → {new_val}"
 
     if change_type == "CLASS_CHANGE":
-        return f"Booking class changed: {old_val} → {new_val}"
+        direction = _change_direction(change)
+        verb = direction.lower() if direction else "changed"
+        return f"Booking class {verb}: {old_val} → {new_val}"
 
     if change_type == "SEAT_CHANGE":
         return f"Seat changed: {old_val or 'unassigned'} → {new_val or 'unassigned'}"
@@ -643,7 +666,7 @@ def get_flight_timeline(
 
         event = {
             "timestamp": change.get("detectedAt"),
-            "category": _categorize_event(change_type),
+            "category": _categorize_event(change),
             "eventType": change_type,
             "description": _describe_event(change),
             "details": {
@@ -694,7 +717,7 @@ def _calculate_flight_stats(changes: list) -> dict:
             stats["checkedIn"] += 1
         elif ct == "BOARDED":
             stats["boarded"] += 1
-        elif ct in ("CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"):
+        elif ct == "UPGRADE_CONFIRMED" or _change_direction(c) == "UPGRADE":
             stats["upgrades"] += 1
         elif ct == "SEAT_CHANGE":
             stats["seatChanges"] += 1
@@ -730,6 +753,7 @@ def get_activity_feed(
     if date:
         query["departureDate"] = date
 
+    selected_categories = set()
     if categories:
         category_list = [c.strip() for c in categories.split(",")]
         # Map categories to change types
@@ -737,6 +761,7 @@ def get_activity_feed(
             "boarding": ["BOARDED"],
             "checkin": ["CHECKED_IN"],
             "upgrade": ["CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"],
+            "downgrade": ["CABIN_CHANGE", "CLASS_CHANGE"],
             "flight": ["STATUS_CHANGE", "GATE_CHANGE", "TERMINAL_CHANGE"],
             "standby": ["PRIORITY_CHANGE"],
             "seat": ["SEAT_CHANGE"],
@@ -744,25 +769,36 @@ def get_activity_feed(
         }
         selected_types = []
         for cat in category_list:
-            selected_types.extend(category_map.get(cat, []))
+            if cat in category_map:
+                selected_categories.add(cat)
+                selected_types.extend(category_map[cat])
         if selected_types:
             query["changeType"] = {"$in": selected_types}
 
-    cursor = db["changes"].find(query).sort("detectedAt", -1).limit(limit)
+    cursor = db["changes"].find(query).sort("detectedAt", -1)
+    # Cabin and class changes are categorized by direction, which the query
+    # cannot express, so filtered feeds are limited after categorizing.
+    if not selected_categories:
+        cursor = cursor.limit(limit)
 
     events = []
     for change in cursor:
+        category = _categorize_event(change)
+        if selected_categories and category not in selected_categories:
+            continue
         change.pop("_id", None)
         events.append({
             "timestamp": change.get("detectedAt"),
             "flightNumber": change.get("flightNumber"),
             "origin": change.get("origin"),
             "departureDate": change.get("departureDate"),
-            "category": _categorize_event(change.get("changeType", "")),
+            "category": category,
             "eventType": change.get("changeType"),
             "description": _describe_event(change),
             "passenger": change.get("passenger"),
         })
+        if len(events) >= limit:
+            break
 
     return {
         "events": events,

@@ -57,6 +57,12 @@ const categoryConfig: Record<TimelineEventCategory, {
     bgColor: "bg-amber-100 dark:bg-amber-900/30",
     label: "Upgrade",
   },
+  downgrade: { 
+    icon: ArrowDown, 
+    color: "text-red-600", 
+    bgColor: "bg-red-100 dark:bg-red-900/30",
+    label: "Downgrade",
+  },
   seat: { 
     icon: Armchair, 
     color: "text-cyan-600", 
@@ -84,6 +90,15 @@ const upgradeTypeBadge: Record<string, { variant: "default" | "secondary" | "out
   OPERATIONAL: { variant: "outline", label: "Operational" },
 };
 
+const CABIN_RANK: Record<string, number> = { Y: 0, J: 1, F: 2 };
+
+function eventCategory(event: TimelineEvent): TimelineEventCategory {
+  const direction = event.upgradeInfo?.direction;
+  if (direction === "DOWNGRADE") return "downgrade";
+  if (direction === "UPGRADE") return "upgrade";
+  return event.category;
+}
+
 function formatTimestamp(ts: string): string {
   const date = new Date(ts);
   return date.toLocaleString("en-US", {
@@ -100,10 +115,8 @@ function TimelineEventItem({ event, isFirst, isLast }: {
   isFirst: boolean;
   isLast: boolean;
 }) {
-  const config = categoryConfig[event.category] || categoryConfig.other;
-  const Icon = event.category === "upgrade" && event.upgradeInfo?.direction === "DOWNGRADE" 
-    ? ArrowDown 
-    : config.icon;
+  const config = categoryConfig[eventCategory(event)] || categoryConfig.other;
+  const Icon = config.icon;
 
   return (
     <div className="relative flex gap-4 pb-6">
@@ -163,8 +176,13 @@ function CurrentStateCard({ data }: { data: PassengerTimelineResponse }) {
   
   if (!currentState) return null;
 
-  const hasUpgrade = originalBooking.cabin && currentState.cabin && 
+  const cabinChanged = !!originalBooking.cabin && !!currentState.cabin &&
     originalBooking.cabin !== currentState.cabin;
+  const originalRank = CABIN_RANK[originalBooking.cabin?.toUpperCase() ?? ""];
+  const currentRank = CABIN_RANK[currentState.cabin?.toUpperCase() ?? ""];
+  const CabinArrow = originalRank === undefined || currentRank === undefined || originalRank === currentRank
+    ? null
+    : currentRank > originalRank ? ArrowUp : ArrowDown;
   
   return (
     <Card className="mb-4">
@@ -179,9 +197,9 @@ function CurrentStateCard({ data }: { data: PassengerTimelineResponse }) {
             <span className="text-xs text-muted-foreground">Cabin</span>
             <div className="flex items-center gap-2">
               <span className="text-lg font-semibold">{currentState.cabin || "—"}</span>
-              {hasUpgrade && (
+              {cabinChanged && (
                 <Badge variant="secondary" className="text-[9px]">
-                  <ArrowUp className="h-2.5 w-2.5 mr-0.5" />
+                  {CabinArrow && <CabinArrow className="h-2.5 w-2.5 mr-0.5" />}
                   from {originalBooking.cabin}
                 </Badge>
               )}
