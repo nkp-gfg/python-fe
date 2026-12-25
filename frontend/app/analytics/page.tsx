@@ -132,6 +132,10 @@ function fmtVal(v: number) {
   return v.toLocaleString();
 }
 
+function routeLabel(r: { origin: string; destination: string | null }) {
+  return `${r.origin}–${r.destination || "?"}`;
+}
+
 function buildBarOption(labels: string[], values: number[], color: string, yAxisName?: string) {
   return {
     animationDuration: 450,
@@ -800,7 +804,7 @@ function AnalyticsDashboard({ data }: { data: NetworkAnalyticsResponse }) {
   const routeChartData = useMemo(() => {
     const sorted = [...routePerformance].sort((a, b) => b.totalPassengers - a.totalPassengers).slice(0, 15);
     return {
-      labels: sorted.map((r) => r.origin),
+      labels: sorted.map(routeLabel),
       values: sorted.map((r) => r.totalPassengers),
     };
   }, [routePerformance]);
@@ -900,9 +904,9 @@ function AnalyticsDashboard({ data }: { data: NetworkAnalyticsResponse }) {
         <SectionCard title="Top Routes by Passengers" icon={MapPin} className="lg:col-span-2">
           <EChart option={buildBarOption(routeChartData.labels, routeChartData.values, "#38bdf8", "Passengers")} style={{ height: 300 }} />
           <div className="mt-4 grid grid-cols-3 sm:grid-cols-5 gap-2">
-            {routePerformance.slice(0, 5).map((r) => (
-              <div key={r.origin} className="rounded-lg bg-muted/30 p-2 text-center">
-                <p className="text-lg font-bold text-foreground">{r.origin}</p>
+            {routePerformance.slice(0, 5).map((r, i) => (
+              <div key={`${routeLabel(r)}-${i}`} className="rounded-lg bg-muted/30 p-2 text-center">
+                <p className="text-lg font-bold text-foreground">{routeLabel(r)}</p>
                 <p className="text-[10px] text-muted-foreground">{r.flightCount} flights · avg {r.avgPassengers}</p>
               </div>
             ))}

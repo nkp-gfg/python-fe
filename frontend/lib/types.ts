@@ -1545,6 +1545,7 @@ export interface NetworkAnalyticsOverview {
 
 export interface RoutePerformance {
   origin: string;
+  destination: string | null;
   totalPassengers: number;
   flightCount: number;
   avgPassengers: number;
