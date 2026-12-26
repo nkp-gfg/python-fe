@@ -4,7 +4,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
-from backend.api.validators import validate_date, validate_origin
+from backend.api.validators import require_departure, validate_date, validate_origin
 from backend.sabre.client import SabreClient, SabreError
 from backend.feeder.converter import convert_passenger_data
 
@@ -78,6 +78,8 @@ def get_passengers(
     ),
 ):
     """Get the latest passenger list for a flight."""
+    if snapshot_sequence:
+        require_departure(date, origin)
     validate_date(date)
     validate_origin(origin)
     db = get_db()
@@ -204,6 +206,8 @@ def get_standby_list(
 
     Only passengers who are NOT yet checked-in are included (pending clearance).
     """
+    if snapshot_sequence:
+        require_departure(date, origin)
     validate_date(date)
     validate_origin(origin)
     db = get_db()
@@ -306,6 +310,8 @@ def get_group_bookings(
     PNR, member count, cabin, and the list of individual group members.
     Unnamed group members (Sabre placeholder "PAX") are flagged explicitly.
     """
+    if snapshot_sequence:
+        require_departure(date, origin)
     validate_date(date)
     validate_origin(origin)
     db = get_db()

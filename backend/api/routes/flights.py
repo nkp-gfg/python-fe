@@ -8,7 +8,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
-from backend.api.validators import validate_date, validate_origin
+from backend.api.validators import require_departure, validate_date, validate_origin
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["flights"])
@@ -2021,6 +2021,8 @@ def get_flight_dashboard(
     Combined dashboard endpoint — returns flight status + deep passenger
     analysis in a single response for the frontend dashboard view.
     """
+    if snapshot_sequence:
+        require_departure(date, origin)
     validate_date(date)
     validate_origin(origin)
 
@@ -2074,6 +2076,8 @@ def get_flight_tree(
     ),
 ):
     """Return a dedicated tree payload for the selected flight."""
+    if snapshot_sequence:
+        require_departure(date, origin)
     validate_date(date)
     validate_origin(origin)
 
@@ -2133,6 +2137,8 @@ def get_flight_status(
     Get the latest flight status for a flight.
     Optionally filter by origin and/or date.
     """
+    if snapshot_sequence:
+        require_departure(date, origin)
     validate_date(date)
     validate_origin(origin)
     db = get_db()
@@ -2192,20 +2198,19 @@ def get_phase_journey(
     a deep passenger analysis on the first snapshot captured in each phase.
     Also computes Sankey-style transition flows between consecutive phases.
     """
-    validate_date(date)
-    validate_origin(origin)
+    # Snapshots are paired by sequence number, which only orders snapshots
+    # within one departure.
+    require_departure(date, origin)
 
     db = get_db()
 
     # ── 1. Fetch all passenger_list snapshots for this flight ────
     snap_query = {
         "flightNumber": flight_number,
+        "origin": origin,
+        "departureDate": date,
         "snapshotType": "passenger_list",
     }
-    if origin:
-        snap_query["origin"] = origin
-    if date:
-        snap_query["departureDate"] = date
 
     pl_snaps = list(
         db["snapshots"]

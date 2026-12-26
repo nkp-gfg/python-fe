@@ -27,6 +27,21 @@ def validate_origin(value: str | None) -> None:
         )
 
 
+def require_departure(date: str | None, origin: str | None) -> None:
+    """Raise 400 unless both departure date and origin are given.
+
+    Snapshot sequence numbers restart at 1 for every flight number, origin and
+    departure date, so they only order snapshots within one departure.
+    """
+    validate_date(date)
+    validate_origin(origin)
+    if not date or not origin:
+        raise HTTPException(
+            status_code=400,
+            detail="Both date and origin are required to select a departure",
+        )
+
+
 def validate_flight_number(value: str) -> None:
     """Raise 400 if flight number is not 1-5 digits."""
     if not _FLIGHT_NUMBER_RE.match(value):
