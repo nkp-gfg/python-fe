@@ -680,7 +680,7 @@ def _derive_flight_phase(fs, analysis):
     }
 
 
-def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary):
+def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary, fs=None):
     """Compute 28 analytics insights from available data sources."""
     insights = {}
     total_pax = len(passengers)
@@ -1075,9 +1075,13 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
         insights["reservationRecency"] = None
 
     # ── 28. Equipment & configuration ───────────────────────
+    fs_aircraft = (fs or {}).get("aircraft") or {}
     insights["equipment"] = {
-        "aircraftType": (schedule_doc or {}).get("aircraftType", "") or (pl or {}).get("aircraftType", ""),
-        "seatConfig": ((pl or {}).get("seatConfig", "")
+        "aircraftType": (fs_aircraft.get("type", "")
+                         or (schedule_doc or {}).get("aircraftType", "")
+                         or (pl or {}).get("aircraftType", "")),
+        "seatConfig": (fs_aircraft.get("seatConfig", "")
+                       or (pl or {}).get("seatConfig", "")
                        or (schedule_doc or {}).get("seatConfig", "")),
     }
 
@@ -1450,7 +1454,7 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
         "codeshareInfo": fs.get("codeshareInfo", []) if fs else [],
         "freeTextRemarks": fs.get("freeTextRemarks", []) if fs else [],
         "departureGate": pl.get("departureGate", "") if pl else "",
-        "insights": _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary) if pl and passengers else None,
+        "insights": _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary, fs=fs) if pl and passengers else None,
     }
 
 
