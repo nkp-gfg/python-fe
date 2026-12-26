@@ -251,12 +251,11 @@ export function fetchChangeSummary(
 export function fetchPassengerChanges(
   flightNumber: string,
   pnr: string,
-  date?: string,
+  origin: string,
+  date: string,
 ): Promise<ChangeRecord[]> {
-  const params = new URLSearchParams();
-  if (date) params.set("date", date);
-  const qs = params.toString() ? `?${params}` : "";
-  return get<ChangeRecord[]>(`/flights/${flightNumber}/changes/passenger/${pnr}${qs}`);
+  const params = new URLSearchParams({ origin, date });
+  return get<ChangeRecord[]>(`/flights/${flightNumber}/changes/passenger/${pnr}?${params}`);
 }
 
 export function fetchPassengerTimeline(

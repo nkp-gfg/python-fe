@@ -4,7 +4,7 @@ import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
-from backend.api.validators import validate_date, validate_origin
+from backend.api.validators import require_departure, validate_date, validate_origin
 from backend.sabre.models import ReservationsResponse
 
 logger = structlog.get_logger(__name__)
@@ -30,6 +30,8 @@ def get_reservations(
     ),
 ):
     """Get the latest reservations document for a flight."""
+    if snapshot_sequence:
+        require_departure(date, origin)
     validate_date(date)
     validate_origin(origin)
     db = get_db()
