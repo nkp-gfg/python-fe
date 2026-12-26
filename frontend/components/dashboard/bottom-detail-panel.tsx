@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { fetchPassengers } from "@/lib/api";
 import type { PassengerRecord, FlightDashboard } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
+import { MissingBagsBadge } from "@/components/dashboard/missing-bags-badge";
 import { cn } from "@/lib/utils";
 import {
   Table,
@@ -370,7 +371,10 @@ export function BottomDetailPanel({
                     {p.vcrType && <span className="text-[9px] mr-0.5" title={`VCR Type: ${p.vcrType}`}>{p.vcrType}</span>}
                     {p.ticketNumber || "—"}
                   </TableCell>
-                  <TableCell className="py-1 px-2 text-right">{p.bagCount}</TableCell>
+                  <TableCell className="py-1 px-2 text-right">
+                    {p.bagCount}
+                    <MissingBagsBadge bags={p.missingBags} className="items-end" />
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

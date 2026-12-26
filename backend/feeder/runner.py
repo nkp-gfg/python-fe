@@ -188,6 +188,69 @@ def _set_passenger_info_list(raw, pax_list):
                     return
 
 
+def _find_ns_key(d, name):
+    for k in d:
+        if _strip_ns_key(k) == name:
+            return k
+    return None
+
+
+def _missing_bag_details(p):
+    """Return (list_key, details_key, [MissingBagDetails]) from a raw PassengerInfo."""
+    list_key = _find_ns_key(p, "MissingBagList")
+    if list_key is None:
+        return None, None, []
+    containers = p[list_key]
+    if not isinstance(containers, list):
+        containers = [containers]
+    details_key = None
+    details = []
+    for c in containers:
+        if not isinstance(c, dict):
+            continue
+        k = _find_ns_key(c, "MissingBagDetails")
+        if k is None:
+            continue
+        details_key = details_key or k
+        v = c[k]
+        details.extend(v if isinstance(v, list) else [v])
+    return list_key, details_key, details
+
+
+def _missing_bag_identity(detail):
+    if not isinstance(detail, dict):
+        return json.dumps(detail, sort_keys=True, default=str)
+    return json.dumps({_strip_ns_key(k): v for k, v in detail.items()},
+                      sort_keys=True, default=str)
+
+
+def _merge_missing_bags(base, dup):
+    """Copy MissingBagList rows from a duplicate PassengerInfo onto the kept one.
+
+    Display codes are requested in separate calls, and only some of them
+    (e.g. BT) return MissingBagList, so the duplicate may be the only copy
+    that carries those rows.
+    """
+    if not isinstance(base, dict) or not isinstance(dup, dict):
+        return
+    dup_list_key, dup_details_key, dup_details = _missing_bag_details(dup)
+    if not dup_details:
+        return
+    base_list_key, base_details_key, base_details = _missing_bag_details(base)
+    merged = list(base_details)
+    seen = {_missing_bag_identity(d) for d in merged}
+    for d in dup_details:
+        ident = _missing_bag_identity(d)
+        if ident not in seen:
+            merged.append(d)
+            seen.add(ident)
+    if len(merged) == len(base_details) and base_list_key is not None:
+        return
+    base[base_list_key or dup_list_key] = {
+        (base_details_key or dup_details_key): merged,
+    }
+
+
 def _pax_dedup_key(p):
     """Build a dedup key from a raw passenger dict."""
     if isinstance(p, dict):
@@ -469,13 +532,16 @@ def run_feeder(flights, progress_callback=None):
                             base_pax_list = _extract_passenger_info_list(
                                 merged_raw)
                             # De-duplicate by PNR + LastName + PassengerID
-                            existing_keys = set()
+                            existing = {}
                             for p in base_pax_list:
-                                existing_keys.add(_pax_dedup_key(p))
+                                existing.setdefault(_pax_dedup_key(p), p)
                             for p in subsequent_pax:
-                                if _pax_dedup_key(p) not in existing_keys:
+                                key = _pax_dedup_key(p)
+                                if key in existing:
+                                    _merge_missing_bags(existing[key], p)
+                                else:
                                     base_pax_list.append(p)
-                                    existing_keys.add(_pax_dedup_key(p))
+                                    existing[key] = p
                             # Update the merged raw with combined list
                             _set_passenger_info_list(merged_raw, base_pax_list)
 
