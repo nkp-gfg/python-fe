@@ -37,6 +37,20 @@ def _safe_int(val, default=0):
         return default
 
 
+def _jump_seat_entry(jump, key):
+    """Return (count, in_use) for a JumpSeat Cockpit/Cabin element.
+
+    Sabre sends ``<Cockpit inUse="true">2</Cockpit>``; older stored payloads
+    may carry the flag as ``@cockpitInUse`` on the JumpSeat element instead.
+    """
+    raw = jump.get(key)
+    legacy_flag = jump.get(f"@{key.lower()}InUse", "false")
+    if isinstance(raw, dict):
+        return (_safe_int(raw.get("#text")),
+                str(raw.get("@inUse", legacy_flag)).lower() == "true")
+    return _safe_int(raw), str(legacy_flag).lower() == "true"
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -131,7 +145,11 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
         data.get("LegInfoList", {}).get("LegInfo", [])
     )
     counts_raw = _ensure_list(data.get("PassengerCounts", []))
-    jump = data.get("JumpSeat", {})
+    jump = data.get("JumpSeat") or {}
+    if not isinstance(jump, dict):
+        jump = {}
+    cockpit_seats, cockpit_in_use = _jump_seat_entry(jump, "Cockpit")
+    cabin_seats, cabin_in_use = _jump_seat_entry(jump, "Cabin")
 
     # Build passenger counts per class
     pax_counts = {}
@@ -207,10 +225,10 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
         ],
         "passengerCounts": pax_counts,
         "jumpSeat": {
-            "cockpit": _safe_int(jump.get("Cockpit")),
-            "cabin": _safe_int(jump.get("Cabin")),
-            "cockpitInUse": jump.get("@cockpitInUse", "false") == "true",
-            "cabinInUse": jump.get("@cabinInUse", "false") == "true",
+            "cockpit": cockpit_seats,
+            "cabin": cabin_seats,
+            "cockpitInUse": cockpit_in_use,
+            "cabinInUse": cabin_in_use,
         },
         "remarks": _extract_flight_remarks(data),
         "codeshareInfo": _extract_codeshare_info(itin),

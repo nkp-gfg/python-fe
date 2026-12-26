@@ -85,6 +85,14 @@ def _extract_destination(flight_status_doc, passenger_doc):
     return ""
 
 
+def _jump_seats_in_use(flight_status):
+    """Jump seats occupied right now; unused jump-seat capacity is not a person."""
+    js = (flight_status or {}).get("jumpSeat") or {}
+    cockpit = (js.get("cockpit") or 0) if js.get("cockpitInUse") else 0
+    cabin = (js.get("cabin") or 0) if js.get("cabinInUse") else 0
+    return cockpit + cabin
+
+
 def _tree_badges(*items):
     badges = []
     for key, value in items:
@@ -291,10 +299,9 @@ def _build_tree_payload(analysis, passenger_summary, flight_status=None,
     bp = analysis.get("business", {}).get("passengers", {})
     bs = analysis.get("business", {}).get("staff", {})
     total_souls = passenger_summary.get("totalSouls", 0)
-
-    js = (flight_status or {}).get("jumpSeat") or {}
-    jump_seat = js.get("cockpit", 0) + js.get("cabin", 0)
-    persons_on_board = total_souls + jump_seat
+    boarded_souls = (analysis.get("stateBreakdown", {})
+                     .get("boarded", {}).get("totalSouls", 0))
+    persons_on_board = boarded_souls + _jump_seats_in_use(flight_status)
 
     na_border = "#555555"
     na_text = "#777777"
@@ -334,7 +341,7 @@ def _build_tree_payload(analysis, passenger_summary, flight_status=None,
             "textColor": "#ffffff",
             "label": "Passengers on Board",
             "value": persons_on_board,
-            "subLabel": "Manifest + JumpSeat",
+            "subLabel": f"Boarded + JumpSeat · {total_souls} on manifest",
             "badges": _tree_badges(
                 ("M", analysis.get("totalMale", 0)),
                 ("F", analysis.get("totalFemale", 0)),
@@ -1431,7 +1438,7 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
             "checkedIn": checked_in_breakdown,
             "boarded": boarded_breakdown,
             "others": {
-                "jumpSeat": ((fs or {}).get("jumpSeat") or {}).get("cockpit", 0) + ((fs or {}).get("jumpSeat") or {}).get("cabin", 0),
+                "jumpSeat": _jump_seats_in_use(fs),
                 "nonRevenue": analysis.get("nonRevenue", 0),
                 "offloaded": offloaded,
                 "noShow": no_show,
