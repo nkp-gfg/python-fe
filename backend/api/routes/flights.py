@@ -630,33 +630,29 @@ def _derive_flight_phase(fs, analysis):
             "alertIcon": "user-check",
             "description": desc,
         }
-    # No status or unknown — infer from passenger data
+    # No status or unknown. Only Sabre PDC/FINAL may close or depart a flight:
+    # passenger counts alone never imply departure, so the most advanced
+    # phase inferred here is BOARDING.
+    if status:
+        unavailable = f"Sabre flight status '{status}' not recognized — flight detail unavailable"
+    else:
+        unavailable = "Sabre flight detail unavailable"
     if total > 0 and boarded > 0:
-        # Has passengers and boardings but no status — treat as post-departure if mostly boarded
-        boarded_pct = boarded / total if total else 0
-        if boarded_pct > 0.8:
-            return {
-                "phase": "DEPARTED",
-                "label": "Departed (inferred)",
-                "focusCard": "others",
-                "alertColor": "gray",
-                "alertIcon": "plane-departure",
-                "description": f"Flight likely departed — {boarded}/{total} boarded, status unavailable.",
-            }
+        pending = ci_not_boarded + not_checked_in
+        desc = f"Boarding in progress — {boarded}/{total} boarded"
+        if pending > 0:
+            desc += f" | {pending} pending"
+        if gate:
+            desc += f" | Gate {gate}"
+        return {
+            "phase": "BOARDING",
+            "label": "Boarding (inferred)",
+            "focusCard": "boarded",
+            "alertColor": "amber",
+            "alertIcon": "scan-line",
+            "description": f"{desc} | {unavailable}",
+        }
     if total > 0 and checked_in > 0:
-        # Has checked-in passengers but no Sabre status — infer CHECK_IN
-        if boarded > 0:
-            desc = f"Boarding in progress — {boarded}/{total} boarded"
-            if gate:
-                desc += f" | Gate {gate}"
-            return {
-                "phase": "BOARDING",
-                "label": "Boarding (inferred)",
-                "focusCard": "boarded",
-                "alertColor": "amber",
-                "alertIcon": "scan-line",
-                "description": desc,
-            }
         desc = f"Check-in open — {checked_in}/{total} checked in"
         if not_checked_in > 0:
             desc += f" | {not_checked_in} pending"
@@ -668,7 +664,7 @@ def _derive_flight_phase(fs, analysis):
             "focusCard": "checkedIn",
             "alertColor": "blue",
             "alertIcon": "user-check",
-            "description": desc,
+            "description": f"{desc} | {unavailable}",
         }
     return {
         "phase": "SCHEDULED",
@@ -676,7 +672,7 @@ def _derive_flight_phase(fs, analysis):
         "focusCard": "booked",
         "alertColor": "slate",
         "alertIcon": "calendar",
-        "description": "Flight scheduled — awaiting check-in open.",
+        "description": f"Awaiting check-in open — {unavailable}.",
     }
 
 
