@@ -82,7 +82,7 @@ function QueueTable({
         {entries.map((e, i) => (
           <TableRow key={`${e.pnr}-${e.lastName}-${i}`}>
             <TableCell className="font-mono text-xs text-muted-foreground">
-              {e.lineNumber ?? i + 1}
+              {i + 1}
             </TableCell>
             <TableCell className="font-medium text-sm">
               {e.lastName}, {e.firstName}
@@ -99,7 +99,7 @@ function QueueTable({
                       : "border-muted-foreground"
                   )}
                 >
-                  P{e.priorityCode}
+                  {e.upgradeCode || e.priorityCode}
                 </Badge>
               </TableCell>
             )}

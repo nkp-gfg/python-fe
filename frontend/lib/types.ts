@@ -563,6 +563,7 @@ export interface StandbyEntry {
   pnr: string;
   lineNumber: number;
   priorityCode: string;
+  upgradeCode: string;
   bookingClass: string;
   desiredBookingClass: string;
   cabin: string;
