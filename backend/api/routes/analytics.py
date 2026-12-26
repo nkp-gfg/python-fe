@@ -74,6 +74,53 @@ def _change_match(date_from: str, date_to: str, origin: Optional[str],
     return m
 
 
+def _latest_pax_per_flight(pm: dict, cabin: Optional[str], fields: list[str]) -> list:
+    """Stages yielding the latest passenger_list snapshot per flight.
+
+    When a cabin is selected, the per-flight counts (totalPassengers, adult /
+    child / infant counts, totalSouls) and cabinSummary are recomputed from
+    that cabin's passengers only, so every downstream sum honors the filter.
+    """
+    group: dict = {
+        "_id": {"flightNumber": "$flightNumber", "origin": "$origin", "departureDate": "$departureDate"},
+        **{f: {"$first": f"${f}"} for f in fields},
+    }
+    if not cabin:
+        return [{"$match": pm}, {"$sort": {"fetchedAt": -1}}, {"$group": group}]
+
+    group["passengers"] = {"$first": "$passengers"}
+
+    def _count(flag: str) -> dict:
+        return {"$size": {"$filter": {
+            "input": "$_cabinPax", "as": "p",
+            "cond": {"$eq": [f"$$p.{flag}", True]},
+        }}}
+
+    return [
+        {"$match": pm},
+        {"$sort": {"fetchedAt": -1}},
+        {"$group": group},
+        {"$addFields": {"_cabinPax": {"$filter": {
+            "input": {"$ifNull": ["$passengers", []]}, "as": "p",
+            "cond": {"$eq": ["$$p.cabin", cabin]},
+        }}}},
+        {"$addFields": {
+            "totalPassengers": {"$size": "$_cabinPax"},
+            "childCount": _count("isChild"),
+            "infantCount": _count("hasInfant"),
+            "cabinSummary": {"$filter": {
+                "input": {"$ifNull": ["$cabinSummary", []]}, "as": "c",
+                "cond": {"$eq": ["$$c.cabin", cabin]},
+            }},
+        }},
+        {"$addFields": {
+            "adultCount": {"$subtract": ["$totalPassengers", "$childCount"]},
+            "totalSouls": {"$add": ["$totalPassengers", "$infantCount"]},
+        }},
+        {"$project": {"_cabinPax": 0, "passengers": 0}},
+    ]
+
+
 def _run_network_analytics(date_from: str, date_to: str,
                            origin: Optional[str] = None,
                            cabin: Optional[str] = None,
@@ -112,17 +159,10 @@ def _run_network_analytics(date_from: str, date_to: str,
 
     # ── 2. Passenger totals from latest passenger_list per flight ─────────
     pax_pipeline = [
-        {"$match": pm},
-        {"$sort": {"fetchedAt": -1}},
-        {"$group": {
-            "_id": {"flightNumber": "$flightNumber", "origin": "$origin", "departureDate": "$departureDate"},
-            "totalPassengers": {"$first": "$totalPassengers"},
-            "adultCount": {"$first": "$adultCount"},
-            "childCount": {"$first": "$childCount"},
-            "infantCount": {"$first": "$infantCount"},
-            "totalSouls": {"$first": "$totalSouls"},
-            "cabinSummary": {"$first": "$cabinSummary"},
-        }},
+        *_latest_pax_per_flight(pm, cabin, [
+            "totalPassengers", "adultCount", "childCount", "infantCount",
+            "totalSouls", "cabinSummary",
+        ]),
         {"$group": {
             "_id": None,
             "totalPassengers": {"$sum": "$totalPassengers"},
@@ -136,7 +176,8 @@ def _run_network_analytics(date_from: str, date_to: str,
             "cabinSummaries": {"$push": "$cabinSummary"},
         }},
     ]
-    pax_result = list(db.passenger_list.aggregate(pax_pipeline))
+    pax_result = list(db.passenger_list.aggregate(
+        pax_pipeline, allowDiskUse=True))
     pax_totals = pax_result[0] if pax_result else {
         "totalPassengers": 0, "totalAdults": 0, "totalChildren": 0, "totalInfants": 0,
         "totalSouls": 0, "flightCount": 0, "maxPax": 0, "avgPax": 0, "cabinSummaries": []
@@ -171,14 +212,7 @@ def _run_network_analytics(date_from: str, date_to: str,
 
     # ── 3. Route Performance (passengers by origin) ───────────────────────
     route_pipeline = [
-        {"$match": pm},
-        {"$sort": {"fetchedAt": -1}},
-        {"$group": {
-            "_id": {"flightNumber": "$flightNumber", "origin": "$origin", "departureDate": "$departureDate"},
-            "totalPassengers": {"$first": "$totalPassengers"},
-            "origin": {"$first": "$origin"},
-            "cabinSummary": {"$first": "$cabinSummary"},
-        }},
+        *_latest_pax_per_flight(pm, cabin, ["totalPassengers", "origin"]),
         {"$group": {
             "_id": "$origin",
             "totalPassengers": {"$sum": "$totalPassengers"},
@@ -188,7 +222,8 @@ def _run_network_analytics(date_from: str, date_to: str,
         {"$sort": {"totalPassengers": -1}},
         {"$limit": 20},
     ]
-    route_performance = list(db.passenger_list.aggregate(route_pipeline))
+    route_performance = list(db.passenger_list.aggregate(
+        route_pipeline, allowDiskUse=True))
     for r in route_performance:
         r["origin"] = r.pop("_id")
         r["avgPassengers"] = round(r["avgPassengers"], 1)
@@ -331,13 +366,7 @@ def _run_network_analytics(date_from: str, date_to: str,
     daily_flights = list(db.flights.aggregate(daily_flights_pipeline))
 
     daily_pax_pipeline = [
-        {"$match": pm},
-        {"$sort": {"fetchedAt": -1}},
-        {"$group": {
-            "_id": {"flightNumber": "$flightNumber", "origin": "$origin", "departureDate": "$departureDate"},
-            "totalPassengers": {"$first": "$totalPassengers"},
-            "departureDate": {"$first": "$departureDate"},
-        }},
+        *_latest_pax_per_flight(pm, cabin, ["totalPassengers", "departureDate"]),
         {"$group": {
             "_id": "$departureDate",
             "totalPassengers": {"$sum": "$totalPassengers"},
@@ -345,7 +374,8 @@ def _run_network_analytics(date_from: str, date_to: str,
         }},
         {"$sort": {"_id": 1}},
     ]
-    daily_pax = list(db.passenger_list.aggregate(daily_pax_pipeline))
+    daily_pax = list(db.passenger_list.aggregate(
+        daily_pax_pipeline, allowDiskUse=True))
 
     daily_changes_pipeline = [
         {"$match": cm},
