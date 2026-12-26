@@ -60,7 +60,7 @@ import {
 
 import { FlightFilters } from "@/components/dashboard/flight-filters";
 import { StatePanels } from "@/components/dashboard/state-panels";
-import type { StateCardKey, PanelFilter } from "@/components/dashboard/state-panels";
+import type { StateCardKey, PanelFilter, OthersFigureKey } from "@/components/dashboard/state-panels";
 import { PhaseTimeline } from "@/components/dashboard/phase-timeline";
 import { PhaseAlertBanner } from "@/components/dashboard/phase-alert-banner";
 import { BottomDetailPanel } from "@/components/dashboard/bottom-detail-panel";
@@ -1444,8 +1444,13 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                         focusCard={dashboard.flightPhase?.focusCard ?? "booked"}
                         onInfoClick={openInfo}
                         onCardClick={(key: StateCardKey) => setBottomView(bottomView === key ? null : key)}
-                        activeCard={(bottomView === "booked" || bottomView === "checkedIn" || bottomView === "boarded" || bottomView === "others") ? bottomView : null}
+                        activeCard={
+                          (bottomView === "booked" || bottomView === "checkedIn" || bottomView === "boarded") ? bottomView
+                            : (bottomView === "others" || bottomView === "jumpSeat" || bottomView === "nonRevenue" || bottomView === "offloaded" || bottomView === "noShow") ? "others"
+                            : null
+                        }
                         onFilterClick={handlePanelFilter}
+                        onOthersFigureClick={(key: OthersFigureKey) => setBottomView(bottomView === key ? null : key)}
                       />
 
                       {/* 4-Card Overview Grid */}
