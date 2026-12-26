@@ -602,12 +602,12 @@ function OthersInfo() {
 
       <Section title="Jump Seat" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <p className="font-medium">Source: <code className="text-xs bg-muted px-1.5 py-0.5 rounded">flight_status</code> collection</p>
-        <CodeBlock>{`jumpSeat = flight_status.jumpSeat.cockpit
-         + flight_status.jumpSeat.cabin
+        <CodeBlock>{`jumpSeat = (jumpSeat.cockpit if jumpSeat.cockpitInUse else 0)
+         + (jumpSeat.cabin if jumpSeat.cabinInUse else 0)
 
 Source: Sabre ACS_FlightDetailRS response
-  → JumpSeat.Cockpit (number of cockpit jump seats in use)
-  → JumpSeat.Cabin (number of cabin jump seats in use)
+  → JumpSeat.Cockpit (cockpit jump seats; counted only when inUse="true")
+  → JumpSeat.Cabin (cabin jump seats; counted only when inUse="true")
 
 These come from the flight_status document, NOT from
 the passenger_list. Jump seat occupants are typically
