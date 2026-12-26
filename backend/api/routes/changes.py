@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
+from backend.api.snapshot_versioning import find_ingest_snapshots
 from backend.api.validators import validate_date, validate_origin
 
 logger = structlog.get_logger(__name__)
@@ -14,19 +15,6 @@ router = APIRouter(prefix="/flights", tags=["changes"])
 
 def _now_iso():
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-
-
-def _find_snapshot_as_of(db, flight_number, origin, date, snapshot_type, sequence):
-    query = {
-        "flightNumber": flight_number,
-        "snapshotType": snapshot_type,
-        "sequenceNumber": {"$lte": sequence},
-    }
-    if origin:
-        query["origin"] = origin
-    if date:
-        query["departureDate"] = date
-    return db["snapshots"].find_one(query, sort=[("sequenceNumber", -1)])
 
 
 def _find_latest_snapshot(db, flight_number, origin, date, snapshot_type):
@@ -200,7 +188,7 @@ def compare_snapshot_against_latest(
     origin: str = Query(None),
     date: str = Query(None),
 ):
-    """Compare selected sequence against latest snapshots for key data types."""
+    """Compare the selected passenger-list ingest against latest snapshots for key data types."""
     validate_date(date)
     validate_origin(origin)
     db = get_db()
@@ -220,9 +208,16 @@ def compare_snapshot_against_latest(
         "reservations": _reservations_metrics,
     }
 
+    selected_snaps = find_ingest_snapshots(
+        db,
+        flight_number=flight_number,
+        snapshot_sequence=snapshot_sequence,
+        origin=origin,
+        departure_date=date,
+    )
+
     for snapshot_type in snapshot_types:
-        selected_snap = _find_snapshot_as_of(
-            db, flight_number, origin, date, snapshot_type, snapshot_sequence)
+        selected_snap = selected_snaps.get(snapshot_type)
         latest_snap = _find_latest_snapshot(
             db, flight_number, origin, date, snapshot_type)
 
@@ -257,7 +252,7 @@ def restore_snapshot_version(
     origin: str = Query(None),
     date: str = Query(None),
 ):
-    """Restore selected snapshot version by writing it as newest legacy documents."""
+    """Restore the selected passenger-list ingest by writing it as newest legacy documents."""
     validate_date(date)
     validate_origin(origin)
     if snapshot_sequence < 1:
@@ -273,10 +268,17 @@ def restore_snapshot_version(
         ("reservations", "reservations"),
     ]
 
+    source_snaps = find_ingest_snapshots(
+        db,
+        flight_number=flight_number,
+        snapshot_sequence=snapshot_sequence,
+        origin=origin,
+        departure_date=date,
+    )
+
     restored = []
     for snapshot_type, target_collection in restore_plan:
-        snap = _find_snapshot_as_of(
-            db, flight_number, origin, date, snapshot_type, snapshot_sequence)
+        snap = source_snaps.get(snapshot_type)
         if not snap:
             continue
 

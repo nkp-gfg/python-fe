@@ -1,5 +1,6 @@
 """Reservation API endpoints."""
 
+from typing import Annotated
 import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
@@ -23,11 +24,10 @@ def get_reservations(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
-    snapshot_sequence: int = Query(
-        None,
+    snapshot_sequence: Annotated[int | None, Query(
         ge=1,
-        description="Load historical view as-of this snapshot sequence number",
-    ),
+        description="Load the ingest of this passenger-list snapshot sequence number",
+    )] = None,
 ):
     """Get the latest reservations document for a flight."""
     validate_date(date)

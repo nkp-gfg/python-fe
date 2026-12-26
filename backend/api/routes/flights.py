@@ -1,5 +1,6 @@
 """Flight status API endpoints."""
 
+from typing import Annotated
 import time
 import structlog
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -7,7 +8,11 @@ from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
 from backend.api.database import get_db
-from backend.api.snapshot_versioning import get_snapshot_data_as_of
+from backend.api.snapshot_versioning import (
+    find_ingest_snapshots,
+    get_snapshot_data_as_of,
+    snapshot_payload,
+)
 from backend.api.validators import validate_date, validate_origin
 
 logger = structlog.get_logger(__name__)
@@ -1938,21 +1943,31 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
 
     results = {}
 
+    ingest_snapshots = None
+    if snapshot_sequence:
+        ingest_snapshots = find_ingest_snapshots(
+            db,
+            flight_number=flight_number,
+            snapshot_sequence=snapshot_sequence,
+            origin=origin,
+            departure_date=date,
+        )
+
     def fetch_flight_status():
-        if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "flight_status", snapshot_sequence, origin, date)
+        if ingest_snapshots is not None:
+            return snapshot_payload(ingest_snapshots.get("flight_status"))
         doc = db["flight_status"].find_one(query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
     def fetch_passenger_list():
-        if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "passenger_list", snapshot_sequence, origin, date)
+        if ingest_snapshots is not None:
+            return snapshot_payload(ingest_snapshots.get("passenger_list"))
         doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
     def fetch_reservations():
-        if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "reservations", snapshot_sequence, origin, date)
+        if ingest_snapshots is not None:
+            return snapshot_payload(ingest_snapshots.get("reservations"))
         doc = db["reservations"].find_one(res_query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
@@ -2011,11 +2026,10 @@ def get_flight_dashboard(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
-    snapshot_sequence: int = Query(
-        None,
+    snapshot_sequence: Annotated[int | None, Query(
         ge=1,
-        description="Load historical view as-of this snapshot sequence number",
-    ),
+        description="Load the ingest of this passenger-list snapshot sequence number",
+    )] = None,
 ):
     """
     Combined dashboard endpoint — returns flight status + deep passenger
@@ -2067,11 +2081,10 @@ def get_flight_tree(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
-    snapshot_sequence: int = Query(
-        None,
+    snapshot_sequence: Annotated[int | None, Query(
         ge=1,
-        description="Load historical view as-of this snapshot sequence number",
-    ),
+        description="Load the ingest of this passenger-list snapshot sequence number",
+    )] = None,
 ):
     """Return a dedicated tree payload for the selected flight."""
     validate_date(date)
@@ -2123,11 +2136,10 @@ def get_flight_status(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code (e.g. LHR)"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
-    snapshot_sequence: int = Query(
-        None,
+    snapshot_sequence: Annotated[int | None, Query(
         ge=1,
-        description="Load historical view as-of this snapshot sequence number",
-    ),
+        description="Load the ingest of this passenger-list snapshot sequence number",
+    )] = None,
 ):
     """
     Get the latest flight status for a flight.
