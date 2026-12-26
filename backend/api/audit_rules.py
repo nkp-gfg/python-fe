@@ -7,8 +7,9 @@ point-in-time snapshot plus the change history for that flight.
 """
 
 import logging
+import re
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,63 @@ def _alert(rule_id, severity, message, pnr=None, passenger_name=None, details=No
 
 def _pax_name(p):
     return f"{p.get('lastName', '')}/{p.get('firstName', '')}".strip("/")
+
+
+# ── Queue Priority ────────────────────────────────────────────────────────
+#
+# LineNumber is the position in a GetPassengerList response requested with
+# SortSequence Name (last-name order), so it must never be used as priority.
+
+_CODE_RANK_RE = re.compile(r"\d+")
+
+
+def code_rank(code):
+    """Integer embedded in a Sabre priority/upgrade code (01J -> 1, J06 -> 6,
+    B13 -> 13). Lower is higher priority. None when the code has no integer."""
+    if not code:
+        return None
+    match = _CODE_RANK_RE.search(str(code))
+    return int(match.group()) if match else None
+
+
+def seniority(p):
+    """Parsed seniority date, or None when missing or unparseable."""
+    value = str(p.get("seniorityDate") or "").strip()
+    if not value:
+        return None
+    try:
+        return date.fromisoformat(value[:10])
+    except ValueError:
+        return None
+
+
+def queue_sort_key(p, code_field):
+    """Sort key for a priority queue: earliest seniority date, then lowest
+    code rank. Passengers missing a value sort after those that have it."""
+    sen = seniority(p)
+    rank = code_rank(p.get(code_field))
+    return (
+        sen is None, sen or date.min,
+        rank is None, rank if rank is not None else 0,
+    )
+
+
+def _outranks(a, b):
+    """True only when passenger a has strictly higher upgrade priority than b.
+
+    A real seniority date outranks a later or missing one. Otherwise the
+    upgrade code rank decides, and only when both passengers have one.
+    """
+    a_sen, b_sen = seniority(a), seniority(b)
+    if a_sen != b_sen:
+        if a_sen is None or b_sen is None:
+            return a_sen is not None
+        return a_sen < b_sen
+    a_rank = code_rank(a.get("upgradeCode"))
+    b_rank = code_rank(b.get("upgradeCode"))
+    if a_rank is None or b_rank is None:
+        return False
+    return a_rank < b_rank
 
 
 # ── Individual Rule Functions ─────────────────────────────────────────────
@@ -270,65 +328,70 @@ def rule_party_size_mismatch(passengers, reservations):
 
 def rule_upgrade_queue_skipped(passengers, changes):
     """
-    A lower-priority (higher lineNumber or later seniority) passenger was upgraded,
-    while a higher-priority passenger with the same desired cabin was not.
+    A lower-priority (later seniority or worse upgrade code rank) passenger was
+    upgraded, while a higher-priority passenger waiting for the same class was not.
     """
     alerts = []
 
-    # Build set of PNRs that received an upgrade
-    upgraded_pnrs = set()
+    # PNR -> class the upgrade went to (desired class for UPGRADE_CONFIRMED,
+    # new cabin for an upgrade CABIN_CHANGE)
+    upgraded_targets = {}
     for c in changes:
         ct = c.get("changeType", "")
-        if ct in ("UPGRADE_CONFIRMED", "CABIN_CHANGE"):
-            meta = c.get("metadata", {})
-            if ct == "UPGRADE_CONFIRMED" or meta.get("direction") == "UPGRADE":
-                pax = c.get("passenger", {})
-                upgraded_pnrs.add(pax.get("pnr", ""))
+        meta = c.get("metadata") or {}
+        pnr = (c.get("passenger") or {}).get("pnr", "")
+        if not pnr:
+            continue
+        if ct == "UPGRADE_CONFIRMED":
+            upgraded_targets[pnr] = c.get("oldValue") or c.get("newValue") or ""
+        elif ct == "CABIN_CHANGE" and meta.get("direction") == "UPGRADE":
+            upgraded_targets.setdefault(pnr, c.get("newValue") or "")
 
-    if not upgraded_pnrs:
+    if not upgraded_targets:
         return alerts
 
-    # Group upgrade candidates by desired cabin
-    candidates_by_desired = {}
+    waiting_by_class = {}
+    upgraded_by_class = {}
     for p in passengers:
+        pnr = p.get("pnr", "")
         desired = p.get("desiredBookingClass", "")
-        if desired:
-            candidates_by_desired.setdefault(desired, []).append(p)
+        if pnr in upgraded_targets:
+            target = desired or upgraded_targets[pnr] or p.get("cabin", "")
+            if target:
+                upgraded_by_class.setdefault(target, []).append(p)
+        elif desired and p.get("cabin") != desired:
+            waiting_by_class.setdefault(desired, []).append(p)
 
-    for desired, candidates in candidates_by_desired.items():
-        upgraded = [p for p in candidates if p.get("pnr") in upgraded_pnrs]
-        not_upgraded = [p for p in candidates if p.get("pnr") not in upgraded_pnrs
-                        and p.get("cabin") != desired]  # Still waiting
-
-        for skipped in not_upgraded:
-            skip_seniority = skipped.get("seniorityDate", "9999-12-31")
-            skip_line = skipped.get("lineNumber", 9999)
-
+    for desired, waiting in waiting_by_class.items():
+        upgraded = upgraded_by_class.get(desired, [])
+        for skipped in waiting:
             for upg in upgraded:
-                upg_seniority = upg.get("seniorityDate", "9999-12-31")
-                upg_line = upg.get("lineNumber", 9999)
-
-                # Higher priority = earlier seniority or lower line number
-                if skip_seniority < upg_seniority or (skip_seniority == upg_seniority and skip_line < upg_line):
-                    alerts.append(_alert(
-                        "UPGRADE_QUEUE_SKIPPED",
-                        WARNING,
-                        f"Higher-priority passenger {_pax_name(skipped)} (line {skip_line}, "
-                        f"seniority {skip_seniority}) was skipped while "
-                        f"{_pax_name(upg)} (line {upg_line}, seniority {upg_seniority}) was upgraded",
-                        pnr=skipped.get("pnr"),
-                        passenger_name=_pax_name(skipped),
-                        details={
-                            "skippedLine": skip_line,
-                            "skippedSeniority": skip_seniority,
-                            "upgradedPnr": upg.get("pnr"),
-                            "upgradedName": _pax_name(upg),
-                            "upgradedLine": upg_line,
-                            "upgradedSeniority": upg_seniority,
-                            "desiredCabin": desired,
-                        },
-                    ))
-                    break  # One alert per skipped passenger is enough
+                if not _outranks(skipped, upg):
+                    continue
+                skip_seniority = skipped.get("seniorityDate", "")
+                skip_code = skipped.get("upgradeCode", "")
+                upg_seniority = upg.get("seniorityDate", "")
+                upg_code = upg.get("upgradeCode", "")
+                alerts.append(_alert(
+                    "UPGRADE_QUEUE_SKIPPED",
+                    WARNING,
+                    f"Higher-priority passenger {_pax_name(skipped)} (upgrade code {skip_code or '-'}, "
+                    f"seniority {skip_seniority or '-'}) was skipped while "
+                    f"{_pax_name(upg)} (upgrade code {upg_code or '-'}, "
+                    f"seniority {upg_seniority or '-'}) was upgraded",
+                    pnr=skipped.get("pnr"),
+                    passenger_name=_pax_name(skipped),
+                    details={
+                        "skippedUpgradeCode": skip_code,
+                        "skippedSeniority": skip_seniority,
+                        "upgradedPnr": upg.get("pnr"),
+                        "upgradedName": _pax_name(upg),
+                        "upgradedUpgradeCode": upg_code,
+                        "upgradedSeniority": upg_seniority,
+                        "desiredCabin": desired,
+                    },
+                ))
+                break  # One alert per skipped passenger is enough
 
     return alerts
 

@@ -2,6 +2,7 @@
 
 import structlog
 from fastapi import APIRouter, HTTPException, Query
+from backend.api.audit_rules import queue_sort_key
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
@@ -198,9 +199,12 @@ def get_standby_list(
 
     Passengers are grouped into:
     - **upgrade**: Revenue passengers with a PriorityCode indicating upgrade
-      (e.g. UPG). Sorted by lineNumber.
+      (e.g. UPG). Sorted by seniorityDate, then the rank in UpgradeCode.
     - **standby**: Non-revenue / staff passengers on the standby list
-      (PriorityCode like B01, B02, etc.). Sorted by seniorityDate then lineNumber.
+      (PriorityCode like B01, B02, etc.). Sorted by seniorityDate, then the
+      rank in PriorityCode.
+
+    LineNumber is the name-sorted response position and is not a priority.
 
     Only passengers who are NOT yet checked-in are included (pending clearance).
     """
@@ -243,6 +247,7 @@ def get_standby_list(
             "pnr": p.get("pnr", ""),
             "lineNumber": p.get("lineNumber", 0),
             "priorityCode": priority,
+            "upgradeCode": p.get("upgradeCode", ""),
             "bookingClass": p.get("bookingClass", ""),
             "desiredBookingClass": p.get("desiredBookingClass", ""),
             "cabin": p.get("cabin", ""),
@@ -260,11 +265,8 @@ def get_standby_list(
         else:
             standby_list.append(entry)
 
-    # Sort upgrade list by lineNumber
-    upgrade_list.sort(key=lambda x: x.get("lineNumber", 0))
-    # Sort standby list by seniorityDate (earliest first), then lineNumber
-    standby_list.sort(key=lambda x: (
-        x.get("seniorityDate", "") or "9999", x.get("lineNumber", 0)))
+    upgrade_list.sort(key=lambda x: queue_sort_key(x, "upgradeCode"))
+    standby_list.sort(key=lambda x: queue_sort_key(x, "priorityCode"))
 
     # Cabin availability from cabinSummary
     cabin_availability = []
