@@ -33,6 +33,7 @@ from backend.sabre import templates
 import json
 import sys
 import os
+import uuid
 
 import structlog
 from dotenv import load_dotenv
@@ -232,7 +233,7 @@ def _lookup_flight_sequence_number(flight_number, origin, departure_date):
 
 def _process_api_call(api_type, snapshot_type, flight_info,
                       raw_data, raw_xml, meta, converter_fn, converter_args,
-                      flight_sequence_number=None):
+                      flight_sequence_number=None, ingest_id=None):
     """
     Execute the 3-layer storage pipeline for one API call:
     1. Store raw request/response
@@ -268,6 +269,7 @@ def _process_api_call(api_type, snapshot_type, flight_info,
         departure_date=dep_date,
         snapshot_type=snapshot_type,
         data=converted,
+        ingest_id=ingest_id,
     )
 
     # Also store in legacy collections for backward compatibility
@@ -349,6 +351,7 @@ def run_feeder(flights, progress_callback=None):
             dep_date = flight["departureDate"]
             dep_dt = flight["departureDateTime"]
             flight_seq = flight.get("flightSequenceNumber")
+            ingest_id = str(uuid.uuid4())
 
             flight_info = {
                 "airline": airline,
@@ -405,6 +408,7 @@ def run_feeder(flights, progress_callback=None):
                     convert_flight_status, (raw, airline,
                                             fn, origin, dep_date),
                     flight_sequence_number=flight_seq,
+                    ingest_id=ingest_id,
                 )
                 flight_result["apis"]["flightStatus"] = {
                     "status": "success",
@@ -494,6 +498,7 @@ def run_feeder(flights, progress_callback=None):
                         convert_passenger_list, (merged_raw, airline,
                                                  fn, dep_date, origin),
                         flight_sequence_number=flight_seq,
+                        ingest_id=ingest_id,
                     )
                     flight_result["apis"]["passengerList"] = {
                         "status": "success",
@@ -528,6 +533,7 @@ def run_feeder(flights, progress_callback=None):
                     raw, xml, meta,
                     convert_reservations, (raw, airline, fn, origin, dep_date),
                     flight_sequence_number=flight_seq,
+                    ingest_id=ingest_id,
                 )
                 flight_result["apis"]["reservations"] = {
                     "status": "success",
