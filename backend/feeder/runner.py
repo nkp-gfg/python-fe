@@ -205,6 +205,32 @@ def _pax_dedup_key(p):
     return str(id(p))
 
 
+def _ae_details_key(p):
+    for k in p:
+        if _strip_ns_key(k) == "AEDetailsList":
+            return k
+    return None
+
+
+def _merge_ae_details(base, other):
+    """Carry AEDetailsList from a later display-code row onto the stored row.
+
+    Sabre only returns air extras on the AE display-code call, so a passenger
+    already taken from an earlier call would otherwise lose them.
+    """
+    if not isinstance(base, dict) or not isinstance(other, dict):
+        return
+    other_key = _ae_details_key(other)
+    if other_key is None or not other[other_key]:
+        return
+    base_key = _ae_details_key(base)
+    if base_key is not None and base[base_key]:
+        return
+    if base_key is not None:
+        del base[base_key]
+    base[other_key] = other[other_key]
+
+
 # ── Pipeline helpers ──────────────────────────────────────────────────────
 
 
@@ -469,13 +495,16 @@ def run_feeder(flights, progress_callback=None):
                             base_pax_list = _extract_passenger_info_list(
                                 merged_raw)
                             # De-duplicate by PNR + LastName + PassengerID
-                            existing_keys = set()
+                            existing = {}
                             for p in base_pax_list:
-                                existing_keys.add(_pax_dedup_key(p))
+                                existing.setdefault(_pax_dedup_key(p), p)
                             for p in subsequent_pax:
-                                if _pax_dedup_key(p) not in existing_keys:
+                                key = _pax_dedup_key(p)
+                                if key not in existing:
                                     base_pax_list.append(p)
-                                    existing_keys.add(_pax_dedup_key(p))
+                                    existing[key] = p
+                                else:
+                                    _merge_ae_details(existing[key], p)
                             # Update the merged raw with combined list
                             _set_passenger_info_list(merged_raw, base_pax_list)
 

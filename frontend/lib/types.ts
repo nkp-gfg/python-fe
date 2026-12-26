@@ -478,6 +478,7 @@ export interface PassengerRecord {
   vcrInUse?: boolean;
   vcrAirlineNumber?: string;
   vcrCouponNumber?: string;
+  aeDetails?: PassengerAirExtra[];
   // Enriched from reservations (cross-referenced)
   specialMeal?: string;
   wheelchairCode?: string;
@@ -634,6 +635,16 @@ export interface AeDetail {
   quantity: number;
   price: string;
   currency: string;
+  emdTicketNumber?: string;
+}
+
+/** Paid air extra (EMD) on a passenger-list row. */
+export interface PassengerAirExtra {
+  statusCode: string;
+  quantityBought: number;
+  emdTicketNumber: string;
+  currency: string;
+  totalPrice: string;
 }
 
 export interface RequiredInfo {
