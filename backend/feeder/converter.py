@@ -1089,6 +1089,22 @@ def merge_trip_reports(mlx_doc, mlc_doc, airline, flight_number, departure_date,
 
 # ── Schedule (VerifyFlightDetailsRS) ───────────────────────────────────────
 
+def _schedule_meal_code(meal):
+    """Join every FlightSegment/Meal/@Code with "/", in document order.
+
+    Meal may repeat (maxOccurs="unbounded"), so xmltodict yields a dict for
+    one element and a list for several.
+    """
+    codes = []
+    for item in _ensure_list(meal):
+        if not isinstance(item, dict):
+            continue
+        code = (item.get("@Code") or "").strip()
+        if code:
+            codes.append(code)
+    return "/".join(codes)
+
+
 def convert_schedule(raw_data, airline, flight_number, departure_date):
     """
     Convert VerifyFlightDetailsRS into a normalized schedule document
@@ -1141,7 +1157,6 @@ def convert_schedule(raw_data, airline, flight_number, departure_date):
         dest_loc = seg.get("DestinationLocation", {})
         equip = seg.get("Equipment", {})
         marketing = seg.get("MarketingAirline", {})
-        meal = seg.get("Meal", {})
 
         segments.append({
             "departureDateTime": dep_dt,
@@ -1156,7 +1171,7 @@ def convert_schedule(raw_data, airline, flight_number, departure_date):
             "airMilesFlown": _safe_int(seg.get("@AirMilesFlown")),
             "elapsedTime": seg.get("@ElapsedTime", ""),
             "accumulatedElapsedTime": seg.get("@AccumulatedElapsedTime", ""),
-            "mealCode": meal.get("@Code", "") if isinstance(meal, dict) else "",
+            "mealCode": _schedule_meal_code(seg.get("Meal")),
         })
 
     # Build the top-level summary from the first segment
