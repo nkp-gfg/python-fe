@@ -16,6 +16,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { FlightDashboard, FlightInsights } from "@/lib/types";
+import { INFERRED_NO_SHOW_LABEL, resolveNoShows } from "@/lib/no-shows";
 
 // ─── Types ────────────────────────────────────────────────────────
 
@@ -169,7 +170,7 @@ export function RiskTab({ dashboard }: RiskTabProps) {
 
   const level = riskLevel(risk.riskScore);
   const colors = riskColor(level);
-  const noShows = dashboard.stateSummary.others.noShow ?? 0;
+  const { count: noShows, inferred: noShowsInferred } = resolveNoShows(dashboard);
 
   return (
     <div className="space-y-4">
@@ -353,6 +354,9 @@ export function RiskTab({ dashboard }: RiskTabProps) {
                 <p className="text-xs text-emerald-600">
                   <CheckCircle2 className="mr-1 inline h-3 w-3" />
                   Clearance possible: {noShows} no-show seat{noShows > 1 ? "s" : ""} available
+                  {noShowsInferred && (
+                    <span className="ml-1 text-muted-foreground">({INFERRED_NO_SHOW_LABEL})</span>
+                  )}
                 </p>
               )}
             </div>
