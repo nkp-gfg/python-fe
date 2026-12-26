@@ -1186,6 +1186,20 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     return insights
 
 
+def _trip_report_passenger(p):
+    """Public fields of one MLX/MLC trip-report passenger."""
+    p = p or {}
+    return {
+        "lastName": p.get("lastName", ""),
+        "firstName": p.get("firstName", ""),
+        "pnr": p.get("pnr", ""),
+        "passengerType": p.get("passengerType", ""),
+        "cabin": p.get("cabin", ""),
+        "seat": p.get("seat", ""),
+        "bookingClass": p.get("bookingClass", ""),
+    }
+
+
 def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_doc=None, trip_report_doc=None, schedule_doc=None):
     if pl:
         passengers = pl.get("passengers", [])
@@ -1235,12 +1249,15 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
     no_show = None
     offloaded_available = False
     no_show_available = False
+    offloaded_passengers = None
+    no_show_passengers = None
     if trip_report_doc:
         # MLX report → cancelled passengers = offloaded
         mlx = trip_report_doc.get("cancelledPassengers", [])
         if mlx is not None:
             offloaded = len(mlx)
             offloaded_available = True
+            offloaded_passengers = [_trip_report_passenger(p) for p in mlx]
 
         # MLC report → ever-booked passengers for no-show detection
         mlc = trip_report_doc.get("everBookedPassengers", [])
@@ -1250,12 +1267,12 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
             for pax in pl.get("passengers", []):
                 key = (pax.get("pnr", ""), pax.get("lastName", "").upper())
                 current_pnr_names.add(key)
-            no_show_count = 0
+            no_show_passengers = []
             for eb in mlc:
                 key = (eb.get("pnr", ""), eb.get("lastName", "").upper())
                 if key not in current_pnr_names:
-                    no_show_count += 1
-            no_show = no_show_count
+                    no_show_passengers.append(_trip_report_passenger(eb))
+            no_show = len(no_show_passengers)
             no_show_available = True
 
     tree = _build_tree_payload(
@@ -1437,6 +1454,10 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
                 "noShow": no_show,
                 "offloadedAvailable": offloaded_available,
                 "noShowAvailable": no_show_available,
+                # Trip-report names behind the offloaded / noShow counts.
+                # These passengers are not on the current manifest.
+                "offloadedPassengers": offloaded_passengers,
+                "noShowPassengers": no_show_passengers,
                 # Manifest-derived (always available from Sabre GetPassengerListRS)
                 "notCheckedIn": not_checked_in,
                 "checkedInNotBoarded": checked_in_not_boarded,

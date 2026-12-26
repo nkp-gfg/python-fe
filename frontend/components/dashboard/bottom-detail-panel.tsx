@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchPassengers } from "@/lib/api";
-import type { PassengerRecord, FlightDashboard } from "@/lib/types";
+import type { PassengerRecord, FlightDashboard, OthersSummary, TripReportPassenger } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
@@ -27,13 +27,20 @@ import {
   ChevronUp,
   ChevronDown,
   ArrowUpDown,
+  UserX,
+  UserMinus,
+  Armchair,
 } from "lucide-react";
 
 export type DetailView =
   | "booked"
   | "checkedIn"
   | "boarded"
-  | "others"
+  | "others"     // Other Passengers card: non-revenue manifest rows
+  | "jumpSeat"   // Jump-seat occupants (count only; not on the manifest)
+  | "nonRevenue"
+  | "offloaded"  // MLX trip-report names, or checked-in-not-boarded when MLX is not loaded
+  | "noShow"     // MLC names absent from the manifest, or not-checked-in when unavailable
   | "sob"       // Souls on board (boarded passengers + infants)
   | "souls"     // All souls on manifest
   | "records";  // All manifest records
@@ -49,7 +56,9 @@ interface BottomDetailPanelProps {
   onSelectPassenger?: (pnr: string) => void;
 }
 
-const VIEW_CONFIG: Record<DetailView, { title: string; icon: React.ReactNode; description: string }> = {
+type ViewConfig = { title: string; icon: React.ReactNode; description: string };
+
+const VIEW_CONFIG: Record<DetailView, ViewConfig> = {
   booked: {
     title: "Booked Passengers",
     icon: <Users className="h-4 w-4 text-blue-500" />,
@@ -68,7 +77,27 @@ const VIEW_CONFIG: Record<DetailView, { title: string; icon: React.ReactNode; de
   others: {
     title: "Other Passengers",
     icon: <Info className="h-4 w-4 text-muted-foreground" />,
-    description: "Jump seat, non-revenue, offloaded, and no-show passengers.",
+    description: "Non-revenue passengers on the current manifest.",
+  },
+  jumpSeat: {
+    title: "Jump Seat",
+    icon: <Armchair className="h-4 w-4 text-muted-foreground" />,
+    description: "Cockpit and cabin jump-seat occupants reported by Sabre flight status.",
+  },
+  nonRevenue: {
+    title: "Non-Revenue Passengers",
+    icon: <Briefcase className="h-4 w-4 text-purple-500" />,
+    description: "Passengers on the current manifest without a revenue indicator.",
+  },
+  offloaded: {
+    title: "Offloaded Passengers",
+    icon: <UserX className="h-4 w-4 text-rose-500" />,
+    description: "Passengers in the Sabre MLX (cancelled) trip report.",
+  },
+  noShow: {
+    title: "No-Show Passengers",
+    icon: <UserMinus className="h-4 w-4 text-orange-500" />,
+    description: "Passengers in the Sabre MLC (ever-booked) trip report who are not on the current manifest.",
   },
   sob: {
     title: "Passengers on Board (POB)",
@@ -105,7 +134,91 @@ function sortPassengers(list: PassengerRecord[], key: SortKey, dir: SortDir): Pa
   });
 }
 
-function filterPassengers(passengers: PassengerRecord[], view: DetailView): PassengerRecord[] {
+type ManifestFilter = Exclude<DetailView, "others" | "jumpSeat" | "offloaded" | "noShow">;
+
+/**
+ * What a view lists. Jump-seat occupants and the trip-report offloads and
+ * no-shows are not rows of the current manifest, so those views never fall
+ * back to a manifest filter that would show a different set of people.
+ */
+type ResolvedView = ViewConfig & (
+  | { kind: "manifest"; filter: ManifestFilter; notice?: string }
+  | { kind: "tripReport"; passengers: TripReportPassenger[]; notice: string }
+  | { kind: "notice"; notice: string }
+);
+
+function plural(n: number, word: string) {
+  return `${n} ${word}${n === 1 ? "" : "s"}`;
+}
+
+function resolveView(view: DetailView, others: OthersSummary | undefined): ResolvedView {
+  const config = VIEW_CONFIG[view];
+  switch (view) {
+    case "others":
+      return {
+        ...config,
+        kind: "manifest",
+        filter: "nonRevenue",
+        notice:
+          "Jump seat occupants, offloaded passengers and no-show passengers are not on the current manifest, " +
+          "so they are not in this list. Click their figures on the Other Passengers card to see them.",
+      };
+    case "jumpSeat": {
+      const n = others?.jumpSeat ?? 0;
+      return {
+        ...config,
+        kind: "notice",
+        notice: `Sabre reports ${plural(n, "jump seat occupant")}. Jump seat occupants are not on the current manifest, so no names are available.`,
+      };
+    }
+    case "offloaded": {
+      if (!others?.offloadedAvailable) {
+        return {
+          ...config,
+          title: "Checked In, Not Boarded",
+          description: "Possible offloads inferred from the current manifest: checked in but not boarded. The MLX trip report is not loaded.",
+          kind: "manifest",
+          filter: "checkedIn",
+        };
+      }
+      const names = others.offloadedPassengers;
+      if (!names) {
+        return {
+          ...config,
+          kind: "notice",
+          notice: `The MLX trip report lists ${plural(others.offloaded ?? 0, "offloaded passenger")}. Their names are not on the current manifest and were not included in this dashboard data.`,
+        };
+      }
+      return { ...config, kind: "tripReport", passengers: names, notice: "These passengers are not on the current manifest." };
+    }
+    case "noShow": {
+      if (!others?.noShowAvailable) {
+        return {
+          ...config,
+          title: "Not Checked In",
+          description: others?.flightClosed
+            ? "Possible no-shows inferred from the current manifest: never checked in. No-show names from the MLC trip report are not available."
+            : "Passengers on the current manifest who have not checked in.",
+          kind: "manifest",
+          filter: "booked",
+        };
+      }
+      const names = others.noShowPassengers;
+      if (!names) {
+        return {
+          ...config,
+          kind: "notice",
+          notice: `The MLC trip report shows ${plural(others.noShow ?? 0, "no-show passenger")}. Their names are not on the current manifest and were not included in this dashboard data.`,
+        };
+      }
+      return { ...config, kind: "tripReport", passengers: names, notice: "These passengers are not on the current manifest." };
+    }
+    default:
+      return { ...config, kind: "manifest", filter: view };
+  }
+}
+
+function filterPassengers(passengers: PassengerRecord[], view: ManifestFilter): PassengerRecord[] {
   switch (view) {
     case "booked":
       return passengers.filter((p) => !p.isCheckedIn && !p.isBoarded);
@@ -113,9 +226,9 @@ function filterPassengers(passengers: PassengerRecord[], view: DetailView): Pass
       return passengers.filter((p) => p.isCheckedIn && !p.isBoarded);
     case "boarded":
       return passengers.filter((p) => p.isBoarded);
-    case "others":
-      // Non-revenue or staff (employee type)
-      return passengers.filter((p) => !p.isRevenue || p.passengerType === "E");
+    case "nonRevenue":
+      // Same rule as analysis.nonRevenue on the backend
+      return passengers.filter((p) => !p.isRevenue);
     case "sob":
       // Souls on board = boarded passengers (infants are flagged via hasInfant)
       return passengers.filter((p) => p.isBoarded);
@@ -179,11 +292,15 @@ export function BottomDetailPanel({
   onClose,
   onSelectPassenger,
 }: BottomDetailPanelProps) {
-  const config = VIEW_CONFIG[view];
+  const othersSummary = dashboard.stateSummary?.others;
+  const config = resolveView(view, othersSummary);
+  const manifestFilter = config.kind === "manifest" ? config.filter : null;
+  const tripPassengers = config.kind === "tripReport" ? config.passengers : null;
 
   const { data, isLoading } = useQuery({
     queryKey: ["passengers", flightNumber, origin, date, snapshotSequence],
     queryFn: () => fetchPassengers(flightNumber, origin, date, snapshotSequence),
+    enabled: manifestFilter !== null,
   });
 
   const [sortKey, setSortKey] = useState<SortKey>("lastName");
@@ -208,9 +325,10 @@ export function BottomDetailPanel({
 
   const allPassengers = useMemo(() => data?.passengers ?? [], [data]);
   const filtered = useMemo(() => {
-    const base = filterPassengers(allPassengers, view);
+    if (manifestFilter === null) return [];
+    const base = filterPassengers(allPassengers, manifestFilter);
     return sortPassengers(base, sortKey, sortDir);
-  }, [allPassengers, view, sortKey, sortDir]);
+  }, [allPassengers, manifestFilter, sortKey, sortDir]);
 
   // Summary counts for the filtered set
   const summary = useMemo(() => {
@@ -226,13 +344,13 @@ export function BottomDetailPanel({
     return { adults, children, infants, revenue, nonRevenue, staff, economy, business, souls, total: filtered.length };
   }, [filtered]);
 
-  // For "others" view, also compute jump seat and offloaded/no-show from dashboard
+  // For "others" view, also show jump seat and offloaded/no-show counts from dashboard
   const othersInfo = view === "others" ? {
-    jumpSeat: dashboard.stateSummary?.others?.jumpSeat ?? 0,
-    offloaded: dashboard.stateSummary?.others?.offloaded ?? 0,
-    noShow: dashboard.stateSummary?.others?.noShow ?? 0,
-    offloadedAvailable: dashboard.stateSummary?.others?.offloadedAvailable ?? false,
-    noShowAvailable: dashboard.stateSummary?.others?.noShowAvailable ?? false,
+    jumpSeat: othersSummary?.jumpSeat ?? 0,
+    offloaded: othersSummary?.offloaded ?? 0,
+    noShow: othersSummary?.noShow ?? 0,
+    offloadedAvailable: othersSummary?.offloadedAvailable ?? false,
+    noShowAvailable: othersSummary?.noShowAvailable ?? false,
   } : null;
 
   return (
@@ -248,6 +366,12 @@ export function BottomDetailPanel({
         </div>
         <div className="flex items-center gap-3">
           {/* Quick stats */}
+          {tripPassengers && (
+            <div className="hidden sm:flex items-center gap-3 text-[10px] text-muted-foreground">
+              <span><span className="font-medium text-foreground">{tripPassengers.length}</span> passengers</span>
+            </div>
+          )}
+          {manifestFilter !== null && (
           <div className="hidden sm:flex items-center gap-3 text-[10px] text-muted-foreground">
             <span><span className="font-medium text-foreground">{summary.total}</span> passengers</span>
             {summary.infants > 0 && <span><span className="font-medium text-teal-600">+{summary.infants}</span> infants</span>}
@@ -257,6 +381,7 @@ export function BottomDetailPanel({
             <span><span className="font-medium text-foreground">{summary.business}</span> J</span>
             {summary.staff > 0 && <span><span className="font-medium text-purple-600">{summary.staff}</span> staff</span>}
           </div>
+          )}
           <button
             onClick={onClose}
             className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-muted text-muted-foreground hover:text-foreground transition-colors"
@@ -285,6 +410,13 @@ export function BottomDetailPanel({
         </div>
       )}
 
+      {"notice" in config && config.notice && (
+        <div className="px-4 py-1.5 border-b flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Info className="h-3.5 w-3.5 shrink-0" />
+          <span>{config.notice}</span>
+        </div>
+      )}
+
       {/* SOB-specific info bar */}
       {view === "sob" && (
         <div className="px-4 py-1.5 bg-emerald-50/50 dark:bg-emerald-950/20 border-b flex items-center gap-4 text-xs">
@@ -302,7 +434,40 @@ export function BottomDetailPanel({
 
       {/* Content */}
       <div className="max-h-[280px] overflow-y-auto">
-        {isLoading ? (
+        {config.kind === "notice" ? null : tripPassengers ? (
+          tripPassengers.length === 0 ? (
+            <div className="flex items-center justify-center py-8 text-muted-foreground text-sm">
+              No passengers in this category.
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="text-[10px]">
+                  <TableHead className="py-1.5 px-2">#</TableHead>
+                  <TableHead className="py-1.5 px-2">Name</TableHead>
+                  <TableHead className="py-1.5 px-2">PNR</TableHead>
+                  <TableHead className="py-1.5 px-2">Cabin</TableHead>
+                  <TableHead className="py-1.5 px-2">Class</TableHead>
+                  <TableHead className="py-1.5 px-2">Seat</TableHead>
+                  <TableHead className="py-1.5 px-2">Type</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {tripPassengers.map((p, idx) => (
+                  <TableRow key={`${p.pnr}-${p.lastName}-${p.firstName}-${idx}`} className="text-xs">
+                    <TableCell className="py-1 px-2 text-muted-foreground">{idx + 1}</TableCell>
+                    <TableCell className="py-1 px-2 font-medium">{p.lastName}, {p.firstName}</TableCell>
+                    <TableCell className="py-1 px-2 font-mono text-muted-foreground">{p.pnr || "—"}</TableCell>
+                    <TableCell className="py-1 px-2">{p.cabin ? getCabinLabel(p.cabin) : "—"}</TableCell>
+                    <TableCell className="py-1 px-2 font-mono">{p.bookingClass || "—"}</TableCell>
+                    <TableCell className="py-1 px-2 font-mono">{p.seat || "—"}</TableCell>
+                    <TableCell className="py-1 px-2 text-muted-foreground">{p.passengerType || "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )
+        ) : isLoading ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             Loading passenger data...

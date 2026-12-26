@@ -8,6 +8,9 @@ import type { TileInfoKey } from "@/components/dashboard/tile-info-panel";
 
 export type StateCardKey = "booked" | "checkedIn" | "boarded" | "others";
 
+/** Drill-downs behind the individual figures on the Other Passengers card */
+export type OthersFigureKey = "others" | "jumpSeat" | "nonRevenue" | "offloaded" | "noShow";
+
 /** Describes which filters to apply when a number is clicked */
 export interface PanelFilter {
   status?: "all" | "booked" | "checkedIn" | "boarded";
@@ -23,6 +26,7 @@ interface Props {
   onCardClick?: (key: StateCardKey) => void;
   activeCard?: StateCardKey | null;
   onFilterClick?: (filter: PanelFilter) => void;
+  onOthersFigureClick?: (key: OthersFigureKey) => void;
 }
 
 /* ── Phase-aware card emphasis ring colors ───────────────── */
@@ -116,7 +120,7 @@ function detailFooter(bucket: StateBucket) {
   };
 }
 
-export function StatePanels({ stateSummary, phase, focusCard, onInfoClick, onCardClick, activeCard, onFilterClick }: Props) {
+export function StatePanels({ stateSummary, phase, focusCard, onInfoClick, onCardClick, activeCard, onFilterClick, onOthersFigureClick }: Props) {
   if (!stateSummary) return null;
   const { booked, checkedIn, boarded, others } = stateSummary;
   if (!booked || !checkedIn || !boarded || !others) return null;
@@ -220,7 +224,7 @@ export function StatePanels({ stateSummary, phase, focusCard, onInfoClick, onCar
                   <ClickableValue
                     value={others.jumpSeat + others.nonRevenue}
                     className="text-xl font-bold tracking-tight"
-                    onClick={() => onFilterClick?.({ type: "nonRevenue" })}
+                    onClick={() => onOthersFigureClick?.("others")}
                   />
                   <InfoButton onClick={() => onInfoClick("others")} />
                 </div>
@@ -229,26 +233,26 @@ export function StatePanels({ stateSummary, phase, focusCard, onInfoClick, onCar
                 <ClickableRow
                   label="Jump Seat"
                   value={others.jumpSeat}
-                  onClick={() => onFilterClick?.({ type: "nonRevenue" })}
+                  onClick={() => onOthersFigureClick?.("jumpSeat")}
                 />
                 <ClickableRow
                   label="Non-Revenue"
                   value={others.nonRevenue}
-                  onClick={() => onFilterClick?.({ type: "nonRevenue" })}
+                  onClick={() => onOthersFigureClick?.("nonRevenue")}
                 />
                 <ClickableRow
                   label="Offloaded"
                   value={others.offloadedAvailable ? others.offloaded : others.checkedInNotBoarded}
                   valueClass={(others.offloadedAvailable ? (others.offloaded ?? 0) : others.checkedInNotBoarded) > 0 ? "text-rose-500 font-semibold" : undefined}
                   inferred={!others.offloadedAvailable}
-                  onClick={() => onFilterClick?.({ status: "checkedIn" })}
+                  onClick={() => onOthersFigureClick?.("offloaded")}
                 />
                 <ClickableRow
                   label={others.flightClosed ? "No Show" : "Not Checked In"}
                   value={others.noShowAvailable ? others.noShow : others.notCheckedIn}
                   valueClass={(others.noShowAvailable ? (others.noShow ?? 0) : others.notCheckedIn) > 0 ? "text-orange-500 dark:text-orange-400 font-semibold" : undefined}
                   inferred={!others.noShowAvailable}
-                  onClick={() => onFilterClick?.({ status: "booked" })}
+                  onClick={() => onOthersFigureClick?.("noShow")}
                 />
               </div>
             </div>
