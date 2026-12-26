@@ -54,6 +54,40 @@ def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _text(val):
+    if isinstance(val, dict):
+        val = val.get("#text", "")
+    return "" if val is None else str(val)
+
+
+def _extract_missing_bags(pax):
+    """Return GetPassengerListRS MissingBagList rows for one stripped PassengerInfo."""
+    missing_list = pax.get("MissingBagList")
+    if isinstance(missing_list, list):
+        details = []
+        for item in missing_list:
+            if isinstance(item, dict):
+                details.extend(_ensure_list(item.get("MissingBagDetails")))
+    elif isinstance(missing_list, dict):
+        details = _ensure_list(missing_list.get("MissingBagDetails"))
+    else:
+        details = []
+
+    rows = []
+    for d in details:
+        if not isinstance(d, dict):
+            continue
+        row = {
+            "airline": _text(d.get("Airline")),
+            "bagTagNumber": _text(d.get("BagTagNumber")),
+            "comments1": _text(d.get("Comments1")),
+            "comments2": _text(d.get("Comments2")),
+        }
+        if any(row.values()):
+            rows.append(row)
+    return rows
+
+
 # ── Flight Status ──────────────────────────────────────────────────────────
 
 def _extract_flight_remarks(data):
@@ -338,6 +372,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "isUnnamedGroup": is_unnamed_group,
             "nameAssociationId": name_assoc_id,
             "baggageRoutes": baggage_routes,
+            "missingBags": _extract_missing_bags(p),
         })
 
     # Build group booking summary from passenger data
