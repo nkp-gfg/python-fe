@@ -14,6 +14,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { FlightDashboard, FlightInsights } from "@/lib/types";
+import { INFERRED_NO_SHOW_LABEL, resolveNoShows } from "@/lib/no-shows";
 
 // ─── Types ────────────────────────────────────────────────────────
 
@@ -185,7 +186,7 @@ function generateDecisions(
   }
 
   // 9. No-Shows
-  const noShows = dashboard.stateSummary.others.noShow ?? 0;
+  const { count: noShows, inferred: noShowsInferred } = resolveNoShows(dashboard);
   if (noShows > 0 && total > 0) {
     const pct = Math.round((noShows / total) * 100);
     decisions.push({
@@ -193,7 +194,9 @@ function generateDecisions(
       severity: pct >= 10 ? "warning" : "info",
       title: "No-Show Passengers",
       metric: `${noShows} pax (${pct}%)`,
-      description: `${noShows} booked passengers did not show. Frees seats for standby.`,
+      description: noShowsInferred
+        ? `${noShows} booked passengers never checked in (${INFERRED_NO_SHOW_LABEL}; trip report unavailable). Frees seats for standby.`
+        : `${noShows} booked passengers did not show. Frees seats for standby.`,
       action: insights.standbyUpgrade.standbyTotal > 0
         ? `Clear standby — ${Math.min(noShows, insights.standbyUpgrade.standbyTotal)} passengers can be accommodated.`
         : "Seats can be released for last-minute sales or standby clearance.",
@@ -287,11 +290,11 @@ function FlightSnapshot({
   const total = dashboard.passengerSummary.totalPassengers;
   const boardedPct = insights.boardingRate.boardedPct;
   const checkedInPct = insights.boardingRate.checkedInPct;
-  const noShows = dashboard.stateSummary.others.noShow ?? 0;
+  const { count: noShows, inferred: noShowsInferred } = resolveNoShows(dashboard);
   const connecting = insights.connectingPassengers.connecting;
   const nonRevenue = dashboard.analysis.nonRevenue;
 
-  const kpis: { label: string; value: string | number; accent?: string }[] = [
+  const kpis: { label: string; value: string | number; accent?: string; note?: string }[] = [
     { label: "Total Passengers", value: total },
     {
       label: "Boarded",
@@ -303,6 +306,7 @@ function FlightSnapshot({
       label: "No-Shows",
       value: noShows,
       accent: noShows > 0 ? "text-amber-500" : "text-emerald-500",
+      note: noShowsInferred ? INFERRED_NO_SHOW_LABEL : undefined,
     },
     { label: "Connecting", value: connecting, accent: "text-violet-500" },
     { label: "Non-Revenue", value: nonRevenue, accent: "text-purple-500" },
@@ -327,6 +331,7 @@ function FlightSnapshot({
               <p className={cn("text-lg font-semibold tabular-nums", k.accent)}>
                 {k.value}
               </p>
+              {k.note && <p className="text-[10px] text-muted-foreground">{k.note}</p>}
             </div>
           ))}
         </div>

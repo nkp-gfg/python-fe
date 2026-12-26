@@ -19,6 +19,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { FlightDashboard, FlightInsights } from "@/lib/types";
+import { INFERRED_NO_SHOW_LABEL, resolveNoShows } from "@/lib/no-shows";
 
 // ─── Types ────────────────────────────────────────────────────────
 
@@ -193,7 +194,7 @@ function generateDecisions(
   }
 
   // 9. High no-show rate indicator (booked but not appearing)
-  const noShows = dashboard.stateSummary.others.noShow ?? 0;
+  const { count: noShows, inferred: noShowsInferred } = resolveNoShows(dashboard);
   if (noShows > 0 && total > 0) {
     const pct = Math.round((noShows / total) * 100);
     decisions.push({
@@ -201,7 +202,9 @@ function generateDecisions(
       severity: pct >= 10 ? "warning" : "info",
       title: "No-Show Passengers",
       metric: `${noShows} pax (${pct}%)`,
-      description: `${noShows} booked passengers did not show up. This frees ${noShows} seats for standby.`,
+      description: noShowsInferred
+        ? `${noShows} booked passengers never checked in (${INFERRED_NO_SHOW_LABEL}; trip report unavailable). This frees ${noShows} seats for standby.`
+        : `${noShows} booked passengers did not show up. This frees ${noShows} seats for standby.`,
       action: noShows > 0 && insights.standbyUpgrade.standbyTotal > 0
         ? `Clear standby queue — ${Math.min(noShows, insights.standbyUpgrade.standbyTotal)} standby passengers can be accommodated.`
         : "Revenue opportunity: these seats can be released for last-minute sales or standby clearance.",
@@ -398,7 +401,7 @@ function RiskSummary({ decisions }: { decisions: Decision[] }) {
 
 // ─── Quick Stats Strip ────────────────────────────────────────────
 
-function QuickStat({ label, value, trend, accent }: { label: string; value: string; trend?: "up" | "down" | "flat"; accent?: string }) {
+function QuickStat({ label, value, trend, accent, note }: { label: string; value: string; trend?: "up" | "down" | "flat"; accent?: string; note?: string }) {
   return (
     <div className="flex flex-col gap-1 min-w-0">
       <span className="text-[11px] text-muted-foreground truncate">{label}</span>
@@ -407,6 +410,7 @@ function QuickStat({ label, value, trend, accent }: { label: string; value: stri
         {trend === "up" && <TrendingUp className="h-3 w-3 text-emerald-500" />}
         {trend === "down" && <TrendingDown className="h-3 w-3 text-rose-500" />}
       </div>
+      {note && <span className="text-[10px] text-muted-foreground truncate">{note}</span>}
     </div>
   );
 }
@@ -469,7 +473,7 @@ export function DecisionBriefing({ dashboard, className }: DecisionBriefingProps
 
   const total = dashboard.passengerSummary.totalPassengers;
   const phase = dashboard.flightPhase?.label ?? "Unknown";
-  const noShows = dashboard.stateSummary.others.noShow ?? 0;
+  const { count: noShows, inferred: noShowsInferred } = resolveNoShows(dashboard);
   const boardedPct = insights.boardingRate.boardedPct;
 
   return (
@@ -488,7 +492,7 @@ export function DecisionBriefing({ dashboard, className }: DecisionBriefingProps
               <QuickStat label="Total Passengers" value={String(total)} accent="text-foreground" />
               <QuickStat label="Boarded" value={`${boardedPct}%`} accent={boardedPct >= 90 ? "text-emerald-500" : boardedPct >= 70 ? "text-amber-500" : "text-rose-500"} />
               <QuickStat label="Check-in Rate" value={`${insights.boardingRate.checkedInPct}%`} accent="text-sky-500" />
-              <QuickStat label="No-Shows" value={String(noShows)} accent={noShows > 0 ? "text-amber-500" : "text-emerald-500"} />
+              <QuickStat label="No-Shows" value={String(noShows)} accent={noShows > 0 ? "text-amber-500" : "text-emerald-500"} note={noShowsInferred ? INFERRED_NO_SHOW_LABEL : undefined} />
               <QuickStat label="Connecting" value={`${insights.connectingPassengers.connecting}`} accent="text-violet-500" />
               <QuickStat label="Non-Revenue" value={`${dashboard.analysis.nonRevenue}`} accent="text-purple-500" />
             </div>
@@ -526,14 +530,14 @@ export function DecisionBriefing({ dashboard, className }: DecisionBriefingProps
       )}
 
       {/* Row 3: Revenue Opportunities (compact) */}
-      <RevenueOpportunities insights={insights} noShows={noShows} total={total} />
+      <RevenueOpportunities insights={insights} noShows={noShows} noShowsInferred={noShowsInferred} total={total} />
     </div>
   );
 }
 
 // ─── Revenue Opportunities Panel ──────────────────────────────────
 
-function RevenueOpportunities({ insights, noShows, total }: { insights: FlightInsights; noShows: number; total: number }) {
+function RevenueOpportunities({ insights, noShows, noShowsInferred, total }: { insights: FlightInsights; noShows: number; noShowsInferred: boolean; total: number }) {
   const opportunities = useMemo(() => {
     const ops: Array<{ label: string; value: string; detail: string; accent: string }> = [];
 
@@ -543,7 +547,7 @@ function RevenueOpportunities({ insights, noShows, total }: { insights: FlightIn
       ops.push({
         label: "Standby Clearance",
         value: `${clearable} seats`,
-        detail: `${noShows} no-shows → ${clearable} standby passengers can be cleared`,
+        detail: `${noShows} no-shows${noShowsInferred ? ` (${INFERRED_NO_SHOW_LABEL})` : ""} → ${clearable} standby passengers can be cleared`,
         accent: "text-emerald-500",
       });
     }
@@ -585,7 +589,7 @@ function RevenueOpportunities({ insights, noShows, total }: { insights: FlightIn
     }
 
     return ops;
-  }, [insights, noShows]);
+  }, [insights, noShows, noShowsInferred]);
 
   if (opportunities.length === 0) return null;
 

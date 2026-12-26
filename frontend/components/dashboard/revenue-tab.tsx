@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { EChart } from "@/components/ui/echarts";
 import { buildDonutChartOption } from "@/components/dashboard/echarts-option-builders";
 import type { FlightDashboard, FlightInsights } from "@/lib/types";
+import { INFERRED_NO_SHOW_LABEL, resolveNoShows } from "@/lib/no-shows";
 
 // ─── Constants ────────────────────────────────────────────────────
 
@@ -67,7 +68,7 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
     const jPct = pct(jCount, totalMix);
     const yPct = totalMix > 0 ? 100 - jPct : 0;
 
-    const noShows = dashboard.stateSummary.others.noShow ?? 0;
+    const { count: noShows, inferred: noShowsInferred } = resolveNoShows(dashboard);
     const standbyTotal = insights.standbyUpgrade.standbyTotal;
     const clearable = Math.min(noShows, standbyTotal);
 
@@ -99,6 +100,7 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
       yPct,
       totalMix,
       noShows,
+      noShowsInferred,
       standbyTotal,
       clearable,
       businessLoad,
@@ -131,6 +133,7 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
     jPct,
     yPct,
     noShows,
+    noShowsInferred,
     standbyTotal,
     clearable,
     businessLoad,
@@ -209,6 +212,11 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
                   {standbyTotal} standby passenger{standbyTotal !== 1 ? "s" : ""} waiting.{" "}
                   {clearable} can be cleared immediately.
                 </p>
+                {noShowsInferred && (
+                  <p className="text-[11px] text-muted-foreground">
+                    {INFERRED_NO_SHOW_LABEL} (trip report unavailable)
+                  </p>
+                )}
               </>
             ) : (
               <p className="text-sm text-muted-foreground">
