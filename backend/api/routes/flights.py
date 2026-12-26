@@ -1937,22 +1937,34 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
         change_match["departureDate"] = date
 
     results = {}
+    snapshot_keys = {"flight_status", "passenger_list", "reservations"}
+    snapshot_error = None
+
+    def load_snapshot(snapshot_type):
+        return get_snapshot_data_as_of(
+            db,
+            flight_number=flight_number,
+            snapshot_type=snapshot_type,
+            snapshot_sequence=snapshot_sequence,
+            origin=origin,
+            departure_date=date,
+        )
 
     def fetch_flight_status():
         if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "flight_status", snapshot_sequence, origin, date)
+            return load_snapshot("flight_status")
         doc = db["flight_status"].find_one(query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
     def fetch_passenger_list():
         if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "passenger_list", snapshot_sequence, origin, date)
+            return load_snapshot("passenger_list")
         doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
     def fetch_reservations():
         if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "reservations", snapshot_sequence, origin, date)
+            return load_snapshot("reservations")
         doc = db["reservations"].find_one(res_query, sort=[("fetchedAt", -1)])
         return _strip_id(doc)
 
@@ -2002,6 +2014,12 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
             except Exception as e:
                 logger.error(f"Error fetching {key}: {e}")
                 results[key] = None
+                if snapshot_sequence and key in snapshot_keys and snapshot_error is None:
+                    snapshot_error = e
+
+    # A failed historical read must not be mistaken for a flight with no data.
+    if snapshot_error is not None:
+        raise snapshot_error
 
     return results
 
