@@ -107,6 +107,33 @@ function safeText(val: unknown): string {
   return String(val);
 }
 
+/** Segment PassengerType codes as defined in GetPassengerDataRQRS v4.0.0. */
+const SEGMENT_PASSENGER_TYPE_LABELS: Record<string, string> = {
+  F: "Full Fare",
+  S: "Standby Revenue",
+  P: "Positive Space Non Revenue",
+  E: "Non Revenue",
+};
+
+function SegmentPassengerTypeBadge({ code }: { code: unknown }) {
+  const normalized = safeText(code).trim().toUpperCase();
+  if (!normalized) return null;
+  const label = SEGMENT_PASSENGER_TYPE_LABELS[normalized];
+  const isFullFare = normalized === "F";
+  return (
+    <Badge
+      variant="outline"
+      title={`Sabre passenger type ${normalized}`}
+      className={cn(
+        "text-[10px]",
+        !isFullFare && "border-amber-400 bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400"
+      )}
+    >
+      {label ? `${normalized} · ${label}` : `Type ${normalized}`}
+    </Badge>
+  );
+}
+
 interface PassengerDetailSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -161,6 +188,7 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
               <span className="font-mono text-sm font-medium">{seg.destination}</span>
               <Badge variant="secondary" className="ml-auto text-[10px]">{seg.cabin}</Badge>
               {seg.seat && <Badge variant="outline" className="text-[10px]">{seg.seat}</Badge>}
+              <SegmentPassengerTypeBadge code={seg.passengerType} />
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>Class: {seg.bookingClass}</span>
