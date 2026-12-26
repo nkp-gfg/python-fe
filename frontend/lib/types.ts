@@ -438,6 +438,14 @@ export interface SabreJobStatus {
 
 // --- Passenger Table Types ---
 
+/** GetPassengerListRS PassengerInfo/MissingBagList/MissingBagDetails */
+export interface MissingBag {
+  airline: string;
+  bagTagNumber: string;
+  comments1: string;
+  comments2: string;
+}
+
 export interface PassengerRecord {
   lastName: string;
   firstName: string;
@@ -475,6 +483,7 @@ export interface PassengerRecord {
   checkInDate?: string;
   checkInTime?: string;
   baggageRoutes?: { airline: string; flight: string; origin: string; destination: string; segmentStatus: string }[];
+  missingBags?: MissingBag[];
   vcrInUse?: boolean;
   vcrAirlineNumber?: string;
   vcrCouponNumber?: string;

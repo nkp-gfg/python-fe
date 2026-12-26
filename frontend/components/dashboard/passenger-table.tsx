@@ -16,6 +16,7 @@ import {
 import { fetchPassengers, fetchAudit } from "@/lib/api";
 import { useDebounce } from "@/lib/hooks";
 import type { PassengerRecord } from "@/lib/types";
+import { MissingBagsBadge } from "@/components/dashboard/missing-bags-badge";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -722,6 +723,7 @@ export function PassengerTable({
                         {p.bagCount}
                       </span>
                     )}
+                    <MissingBagsBadge bags={p.missingBags} />
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-0.5">
