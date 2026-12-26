@@ -37,6 +37,47 @@ def _safe_int(val, default=0):
         return default
 
 
+def _text(val):
+    """Element text from xmltodict output, whether or not it carried attributes."""
+    if isinstance(val, dict):
+        return val.get("#text", "") or ""
+    if val is None:
+        return ""
+    return str(val)
+
+
+def _ae_details_items(container):
+    """AEDetails entries (STL AEDetails.ACS) from a node holding AEDetailsList."""
+    ae_list = (container or {}).get("AEDetailsList") or {}
+    if not isinstance(ae_list, dict):
+        return []
+    return [ae for ae in _ensure_list(ae_list.get("AEDetails")) if isinstance(ae, dict)]
+
+
+def _ae_total_price(ae):
+    price = ae.get("PriceDetails") or {}
+    if not isinstance(price, dict):
+        return "", ""
+    total = price.get("TotalPrice")
+    currency = total.get("@currencyCode", "") if isinstance(total, dict) else ""
+    return _text(total), currency
+
+
+def _convert_list_ae_details(passenger):
+    """Paid air extras (EMDs) on a GetPassengerListRS PassengerInfo row."""
+    items = []
+    for ae in _ae_details_items(passenger):
+        total_price, currency = _ae_total_price(ae)
+        items.append({
+            "statusCode": _text(ae.get("StatusCode")),
+            "quantityBought": _safe_int(_text(ae.get("QuantityBought"))),
+            "emdTicketNumber": _text(ae.get("EMDTicketNumber")),
+            "currency": currency,
+            "totalPrice": total_price,
+        })
+    return items
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -317,6 +358,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "corpId": p.get("CorpID", ""),
             "seniorityDate": p.get("SeniorityDate", ""),
             "bagCount": _safe_int(p.get("BagCount")),
+            "aeDetails": _convert_list_ae_details(p),
             "isCheckedIn": str(checkin_info.get("CheckInStatus", "false")).lower() == "true",
             "isBoarded": str(boarding_info.get("BoardStatus", "false")).lower() == "true",
             "boardingPassIssued": str(p.get("BoardingPassFlag", "false")).lower() == "true",
@@ -922,18 +964,17 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
 
             # Ancillary/EMD details
             ae_details = []
-            for ae in _ensure_list(
-                (seg.get("AEDetailsList") or {}).get("AEDetails", [])
-            ):
-                price = ae.get("PriceDetails", {})
+            for ae in _ae_details_items(seg):
+                total_price, currency = _ae_total_price(ae)
                 ae_details.append({
-                    "itemId": ae.get("ItemID", ""),
-                    "groupCode": ae.get("ATPCOGroupCode", ""),
-                    "statusCode": ae.get("StatusCode", ""),
-                    "usedEMD": ae.get("UsedEMD", ""),
-                    "quantity": _safe_int(ae.get("Quantity")),
-                    "price": price.get("Amount", "") if isinstance(price, dict) else "",
-                    "currency": price.get("Currency", "") if isinstance(price, dict) else "",
+                    "itemId": _text(ae.get("ItemID")),
+                    "groupCode": _text(ae.get("ATPCOGroupCode")),
+                    "statusCode": _text(ae.get("StatusCode")),
+                    "usedEMD": _text(ae.get("UsedEMD")),
+                    "quantity": _safe_int(_text(ae.get("QuantityBought"))),
+                    "price": total_price,
+                    "currency": currency,
+                    "emdTicketNumber": _text(ae.get("EMDTicketNumber")),
                 })
 
             # Required info for this segment
