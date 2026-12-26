@@ -196,12 +196,17 @@ class SabreClient:
 
     # ── Flight Status ──────────────────────────────────────────────────────
 
-    def get_flight_status(self, airline, flight_number, origin, departure_date=None):
+    def get_flight_status(self, airline, flight_number, origin, departure_date=None,
+                          display_type=templates.FLIGHT_DETAIL_PRIMARY_DISPLAY_TYPE):
         """
-        Call ACS_FlightDetailRQ.
+        Call ACS_FlightDetailRQ for one display type
+        (see templates.FLIGHT_DETAIL_DISPLAY_TYPES).
         Returns (parsed_body_dict, raw_xml_string, request_meta).
         request_meta = {requestXml, httpStatus, durationMs, sessionToken, conversationId}
         """
+        if display_type not in templates.FLIGHT_DETAIL_DISPLAY_TYPES:
+            raise ValueError(
+                f"Unsupported ACS_FlightDetailRQ display type: {display_type!r}")
         if departure_date is None:
             departure_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         body = templates.FLIGHT_STATUS.format(
@@ -210,6 +215,7 @@ class SabreClient:
             flight_number=flight_number,
             departure_date=departure_date,
             origin=origin,
+            display_type=display_type,
         )
         xml_text, http_status, duration_ms, request_xml = self._post(
             "ACS_FlightDetailRQ", body)
@@ -221,6 +227,7 @@ class SabreClient:
             "durationMs": duration_ms,
             "sessionToken": self._token,
             "conversationId": self._conversation_id,
+            "displayType": display_type,
         }
         return data, xml_text, meta
 

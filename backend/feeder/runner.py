@@ -34,6 +34,7 @@ import json
 import sys
 import os
 
+import requests
 import structlog
 from dotenv import load_dotenv
 
@@ -331,6 +332,46 @@ def _process_api_call(api_type, snapshot_type, flight_info,
     }
 
 
+def _fetch_flight_display_texts(client, flight_info):
+    """Request each extra ACS_FlightDetailRQ display type (oversale,
+    cancelled itinerary) for one flight and archive the raw exchange.
+
+    Returns ({display_type: raw_dict_or_None}, {display_type: status}).
+    A failed call maps to None so the snapshot records the text as unavailable
+    rather than absent.
+    """
+    airline = flight_info["airline"]
+    fn = flight_info["flightNumber"]
+    responses = {}
+    statuses = {}
+    for dtype in templates.FLIGHT_DETAIL_EXTRA_DISPLAY_TYPES:
+        try:
+            d_raw, d_xml, d_meta = client.get_flight_status(
+                airline, fn, flight_info["origin"], flight_info["departureDate"],
+                display_type=dtype)
+        except (SabreError, requests.RequestException) as e:
+            logger.warning("flight_display_text_failed",
+                           flight=f"{airline}{fn}", display_type=dtype,
+                           error=str(e))
+            responses[dtype] = None
+            statuses[dtype] = "error"
+            continue
+        storage.store_raw_request(
+            api_type=f"FlightStatus_{dtype}",
+            flight_info=flight_info,
+            request_xml=d_meta["requestXml"],
+            response_xml=d_xml,
+            response_json=d_raw,
+            http_status=d_meta["httpStatus"],
+            duration_ms=d_meta["durationMs"],
+            session_token=d_meta.get("sessionToken"),
+            conversation_id=d_meta.get("conversationId"),
+        )
+        responses[dtype] = d_raw
+        statuses[dtype] = "success"
+    return responses, statuses
+
+
 def run_feeder(flights, progress_callback=None):
     """
     Fetch data from Sabre for a list of flights and store with full preservation.
@@ -399,15 +440,20 @@ def run_feeder(flights, progress_callback=None):
                 raw, xml, meta = client.get_flight_status(
                     airline, fn, origin, dep_date)
                 _validate_live_flight_payload(flight_info, flight_seq, raw)
+                display_responses, display_statuses = _fetch_flight_display_texts(
+                    client, flight_info)
                 details = _process_api_call(
                     "FlightStatus", "flight_status", flight_info,
                     raw, xml, meta,
                     convert_flight_status, (raw, airline,
-                                            fn, origin, dep_date),
+                                            fn, origin, dep_date,
+                                            templates.FLIGHT_DETAIL_PRIMARY_DISPLAY_TYPE,
+                                            display_responses),
                     flight_sequence_number=flight_seq,
                 )
                 flight_result["apis"]["flightStatus"] = {
                     "status": "success",
+                    "displayTexts": display_statuses,
                     **details,
                 }
             except IngestionPayloadRejectedError as e:

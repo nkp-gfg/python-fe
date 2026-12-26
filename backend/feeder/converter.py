@@ -86,6 +86,32 @@ def _extract_flight_remarks(data):
     return remarks
 
 
+def _extract_display_texts(data, display_type):
+    """Extract the response-level FreeTextInfoList of ACS_FlightDetailRS.
+
+    That list carries the text for the Display/Type sent in the request; the
+    itinerary-level FreeTextInfoList is operational data (seat config,
+    codeshare) and is handled separately.
+    """
+    texts = []
+    fti_list = _ensure_list(
+        (data.get("FreeTextInfoList") or {}).get("FreeTextInfo", [])
+    )
+    for fti in fti_list:
+        if not isinstance(fti, dict):
+            continue
+        for text_line in _ensure_list(fti.get("TextLine")):
+            if not isinstance(text_line, dict):
+                continue
+            for line in _ensure_list(text_line.get("Text")):
+                if isinstance(line, dict):
+                    line = line.get("#text", "")
+                line = str(line or "").strip()
+                if line:
+                    texts.append({"type": display_type, "text": line})
+    return texts
+
+
 def _extract_codeshare_info(itin):
     """Extract codeshare/partner info from FreeTextInfoList."""
     info = []
@@ -122,9 +148,24 @@ def _extract_free_text_remarks(itin):
     return remarks
 
 
-def convert_flight_status(raw_data, airline, flight_number, origin, departure_date=""):
-    """Convert ACS_FlightDetailRS dict into a clean MongoDB document."""
+def convert_flight_status(raw_data, airline, flight_number, origin, departure_date="",
+                          display_type="R", display_responses=None):
+    """Convert ACS_FlightDetailRS dict into a clean MongoDB document.
+
+    raw_data is the response for ``display_type``. display_responses maps each
+    additional display type to its ACS_FlightDetailRS dict, or to None when
+    that call failed; failed types are listed in ``remarksUnavailable``.
+    """
     data = _strip_ns(raw_data)
+
+    display_remarks = _extract_display_texts(data, display_type)
+    remarks_unavailable = []
+    for dtype, extra_raw in (display_responses or {}).items():
+        if extra_raw is None:
+            remarks_unavailable.append(dtype)
+            continue
+        display_remarks.extend(
+            _extract_display_texts(_strip_ns(extra_raw), dtype))
     itin = data.get("ItineraryResponseList", {}).get(
         "ItineraryInfoResponse", {})
     legs = _ensure_list(
@@ -212,9 +253,12 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
             "cockpitInUse": jump.get("@cockpitInUse", "false") == "true",
             "cabinInUse": jump.get("@cabinInUse", "false") == "true",
         },
-        "remarks": _extract_flight_remarks(data),
+        "remarks": _extract_flight_remarks(data) + display_remarks,
+        "remarksUnavailable": remarks_unavailable,
         "codeshareInfo": _extract_codeshare_info(itin),
-        "freeTextRemarks": _extract_free_text_remarks(itin),
+        "freeTextRemarks": _extract_free_text_remarks(itin) + [
+            r["text"] for r in display_remarks
+        ],
         "_raw": raw_data,
     }
     return doc

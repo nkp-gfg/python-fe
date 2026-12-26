@@ -56,8 +56,10 @@ Normalized output of `convert_flight_status()`:
 | `legs` | array | Route legs |
 | `passengerCounts` | object | Per-class: authorized, booked, available, thru, local, onBoard, boardingPasses, meals, revenue, nonRevenue |
 | `jumpSeat` | object | `{cockpit, cabin}` counts |
-| `remarks`, `freeTextRemarks` | array | Flight remarks |
-| `codeshareInfo` | array | Codeshare details |
+| `remarks` | array | `{type, text}` display texts from ACS_FlightDetailRQ, one call per type: `R` general remarks, `O` oversale, `U` cancelled itinerary |
+| `remarksUnavailable` | array | Display types whose Sabre call failed on this fetch |
+| `freeTextRemarks` | array | Itinerary free text plus the `remarks` texts (shown on the dashboard) |
+| `codeshareInfo` | array | Codeshare details (itinerary free text only) |
 | `fetchedAt` | string | ISO timestamp |
 | `_raw` | object | Original parsed data |
 
