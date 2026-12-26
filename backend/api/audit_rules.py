@@ -10,6 +10,8 @@ import logging
 from collections import Counter
 from datetime import datetime
 
+from backend.api.queue_priority import fill_missing_upgrade_codes, upgrade_sort_key
+
 logger = logging.getLogger(__name__)
 
 
@@ -270,8 +272,9 @@ def rule_party_size_mismatch(passengers, reservations):
 
 def rule_upgrade_queue_skipped(passengers, changes):
     """
-    A lower-priority (higher lineNumber or later seniority) passenger was upgraded,
-    while a higher-priority passenger with the same desired cabin was not.
+    A passenger with a worse Sabre upgrade code was upgraded while one with a
+    better code and the same desired cabin was not. Uses the same rank as the
+    standby-list upgrade queue; lineNumber is response position, not priority.
     """
     alerts = []
 
@@ -301,30 +304,29 @@ def rule_upgrade_queue_skipped(passengers, changes):
                         and p.get("cabin") != desired]  # Still waiting
 
         for skipped in not_upgraded:
-            skip_seniority = skipped.get("seniorityDate", "9999-12-31")
-            skip_line = skipped.get("lineNumber", 9999)
+            skip_code = skipped.get("upgradeCode") or "none"
 
             for upg in upgraded:
-                upg_seniority = upg.get("seniorityDate", "9999-12-31")
-                upg_line = upg.get("lineNumber", 9999)
+                upg_code = upg.get("upgradeCode") or "none"
 
-                # Higher priority = earlier seniority or lower line number
-                if skip_seniority < upg_seniority or (skip_seniority == upg_seniority and skip_line < upg_line):
+                if upgrade_sort_key(skipped) < upgrade_sort_key(upg):
                     alerts.append(_alert(
                         "UPGRADE_QUEUE_SKIPPED",
                         WARNING,
-                        f"Higher-priority passenger {_pax_name(skipped)} (line {skip_line}, "
-                        f"seniority {skip_seniority}) was skipped while "
-                        f"{_pax_name(upg)} (line {upg_line}, seniority {upg_seniority}) was upgraded",
+                        f"Higher-priority passenger {_pax_name(skipped)} (upgrade code "
+                        f"{skip_code}) was skipped while "
+                        f"{_pax_name(upg)} (upgrade code {upg_code}) was upgraded",
                         pnr=skipped.get("pnr"),
                         passenger_name=_pax_name(skipped),
                         details={
-                            "skippedLine": skip_line,
-                            "skippedSeniority": skip_seniority,
+                            "skippedUpgradeCode": skipped.get("upgradeCode", ""),
+                            "skippedLine": skipped.get("lineNumber"),
+                            "skippedSeniority": skipped.get("seniorityDate", ""),
                             "upgradedPnr": upg.get("pnr"),
                             "upgradedName": _pax_name(upg),
-                            "upgradedLine": upg_line,
-                            "upgradedSeniority": upg_seniority,
+                            "upgradedUpgradeCode": upg.get("upgradeCode", ""),
+                            "upgradedLine": upg.get("lineNumber"),
+                            "upgradedSeniority": upg.get("seniorityDate", ""),
                             "desiredCabin": desired,
                         },
                     ))
@@ -433,6 +435,7 @@ def run_audit(passenger_doc, reservations_doc, changes_list):
     -------
     dict with keys: alerts (list), summary (counts by severity), totalAlerts (int)
     """
+    fill_missing_upgrade_codes(passenger_doc)
     passengers = passenger_doc.get("passengers", []) if passenger_doc else []
     cabin_summary = passenger_doc.get(
         "cabinSummary", []) if passenger_doc else []

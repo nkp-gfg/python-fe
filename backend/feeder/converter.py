@@ -307,6 +307,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "passengerId": p.get("PassengerID", ""),
             "lineNumber": _safe_int(p.get("LineNumber")),
             "priorityCode": p.get("PriorityCode", ""),
+            "upgradeCode": p.get("UpgradeCode", ""),
             "bookingClass": p.get("BookingClass", ""),
             "desiredBookingClass": p.get("DesiredBookingClass", ""),
             "cabin": p.get("Cabin", ""),

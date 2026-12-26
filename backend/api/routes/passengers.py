@@ -3,6 +3,11 @@
 import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
+from backend.api.queue_priority import (
+    fill_missing_upgrade_codes,
+    standby_sort_key,
+    upgrade_sort_key,
+)
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
 from backend.sabre.client import SabreClient, SabreError
@@ -198,9 +203,13 @@ def get_standby_list(
 
     Passengers are grouped into:
     - **upgrade**: Revenue passengers with a PriorityCode indicating upgrade
-      (e.g. UPG). Sorted by lineNumber.
+      (e.g. UPG). Sorted by Sabre UpgradeCode (J01 before J07).
     - **standby**: Non-revenue / staff passengers on the standby list
-      (PriorityCode like B01, B02, etc.). Sorted by seniorityDate then lineNumber.
+      (PriorityCode like B01, B02, etc.). Sorted by seniorityDate, then
+      PriorityCode.
+
+    lineNumber is Sabre's position in the name-sorted response and does not
+    affect the order.
 
     Only passengers who are NOT yet checked-in are included (pending clearance).
     """
@@ -227,6 +236,7 @@ def get_standby_list(
     if not doc:
         raise HTTPException(status_code=404, detail="Passenger list not found")
 
+    fill_missing_upgrade_codes(doc)
     passengers = doc.get("passengers", [])
 
     upgrade_list = []
@@ -243,6 +253,7 @@ def get_standby_list(
             "pnr": p.get("pnr", ""),
             "lineNumber": p.get("lineNumber", 0),
             "priorityCode": priority,
+            "upgradeCode": p.get("upgradeCode", ""),
             "bookingClass": p.get("bookingClass", ""),
             "desiredBookingClass": p.get("desiredBookingClass", ""),
             "cabin": p.get("cabin", ""),
@@ -260,11 +271,8 @@ def get_standby_list(
         else:
             standby_list.append(entry)
 
-    # Sort upgrade list by lineNumber
-    upgrade_list.sort(key=lambda x: x.get("lineNumber", 0))
-    # Sort standby list by seniorityDate (earliest first), then lineNumber
-    standby_list.sort(key=lambda x: (
-        x.get("seniorityDate", "") or "9999", x.get("lineNumber", 0)))
+    upgrade_list.sort(key=upgrade_sort_key)
+    standby_list.sort(key=standby_sort_key)
 
     # Cabin availability from cabinSummary
     cabin_availability = []
