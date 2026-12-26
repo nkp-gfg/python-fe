@@ -656,6 +656,8 @@ export interface ItinerarySegment {
   origin: string;
   destination: string;
   departureDate: string;
+  estimatedDepartureTime: string;
+  departureGate: string;
   aircraftType: string;
   cabin: string;
   seat: string;

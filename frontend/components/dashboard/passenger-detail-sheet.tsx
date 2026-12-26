@@ -164,7 +164,8 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>Class: {seg.bookingClass}</span>
-              <span>Departs: {seg.departureDate}</span>
+              <span>Departs: {seg.departureDate}{seg.estimatedDepartureTime && ` ${seg.estimatedDepartureTime}`}</span>
+              {seg.departureGate && <span>Gate: {seg.departureGate}</span>}
               {seg.aircraftType && <span>Aircraft: {seg.aircraftType}</span>}
               {seg.bagCount > 0 && <span>Bags: {seg.bagCount} ({safeText(seg.totalBagWeight)})</span>}
             </div>

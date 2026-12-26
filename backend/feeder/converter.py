@@ -961,6 +961,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 "origin": seg.get("Origin", ""),
                 "destination": seg.get("Destination", ""),
                 "departureDate": seg.get("DepartureDate", ""),
+                "estimatedDepartureTime": seg.get("EstimatedDepartureTime", ""),
+                "departureGate": seg.get("DepartureGate", ""),
                 "aircraftType": seg.get("AircraftType", ""),
                 "cabin": seg.get("Cabin", ""),
                 "seat": seg.get("Seat", ""),
