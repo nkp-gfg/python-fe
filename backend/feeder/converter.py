@@ -146,8 +146,10 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
             "onBoard": _safe_int(c.get("TotalOnBoard")),
             "boardingPasses": _safe_int(c.get("TotalBoardingPassIssued")),
             "meals": _safe_int(c.get("Meals")),
-            "revenue": _safe_int(c.get("Local")) - _safe_int(c.get("NonRevenueLocal")),
-            "nonRevenue": _safe_int(c.get("NonRevenueLocal")),
+            # Sabre reports non-revenue passengers apart from Local, which
+            # already holds only the local revenue passengers.
+            "revenue": _safe_int(c.get("Local")),
+            "nonRevenue": _safe_int(c.get("NonRevenueLocal")) + _safe_int(c.get("NonRevenueThru")),
         }
 
     doc = {
