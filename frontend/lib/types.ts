@@ -474,7 +474,19 @@ export interface PassengerRecord {
   // Enriched from converter (passenger_list)
   checkInDate?: string;
   checkInTime?: string;
-  baggageRoutes?: { airline: string; flight: string; origin: string; destination: string; segmentStatus: string }[];
+  baggageRoutes?: {
+    segmentId?: string;
+    airline: string;
+    flight: string;
+    origin: string;
+    destination: string;
+    departureDate?: string;
+    departureTime?: string;
+    arrivalDate?: string;
+    arrivalTime?: string;
+    bookingClass?: string;
+    segmentStatus: string;
+  }[];
   vcrInUse?: boolean;
   vcrAirlineNumber?: string;
   vcrCouponNumber?: string;
