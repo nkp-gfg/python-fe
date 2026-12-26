@@ -117,6 +117,8 @@ def ensure_indexes():
         name="snap_flight_lookup")
     db["snapshots"].create_index(
         [("requestId", 1)], name="snap_request")
+    db["snapshots"].create_index(
+        [("ingestId", 1), ("snapshotType", 1)], name="snap_ingest")
 
     # changes
     db["changes"].create_index(
@@ -225,11 +227,15 @@ def _next_sequence(flight_number, origin, departure_date, snapshot_type):
 
 
 def store_snapshot(request_id, airline, flight_number, origin, departure_date,
-                   snapshot_type, data):
+                   snapshot_type, data, ingest_id=None):
     """
     Store a normalized snapshot.
     Returns (snapshotId, checksum, is_duplicate).
     is_duplicate is True if the checksum matches the previous snapshot.
+
+    Sequence numbers are counted per snapshot type, so they cannot be used to
+    pair types from the same feeder pass. ``ingest_id`` is shared by every
+    snapshot stored in one pass for a flight and is what links them.
     """
     snapshot_id = _new_id()
     checksum = _compute_checksum(data)
@@ -237,6 +243,7 @@ def store_snapshot(request_id, airline, flight_number, origin, departure_date,
 
     doc = {
         "snapshotId": snapshot_id,
+        "ingestId": ingest_id,
         "requestId": request_id,
         "airline": airline,
         "flightNumber": flight_number,

@@ -1,9 +1,14 @@
 """Passenger list API endpoints."""
 
+from typing import Annotated
 import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
-from backend.api.snapshot_versioning import get_snapshot_data_as_of
+from backend.api.snapshot_versioning import (
+    find_ingest_snapshots,
+    get_snapshot_data_as_of,
+    snapshot_payload,
+)
 from backend.api.validators import validate_date, validate_origin
 from backend.sabre.client import SabreClient, SabreError
 from backend.feeder.converter import convert_passenger_data
@@ -19,17 +24,10 @@ def _strip_id(doc):
     return doc
 
 
-def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_sequence=None):
+def _build_nationality_lookup(db, flight_number, date, ingest_snapshots=None):
     """Build PNR+lastName → {nationality, specialMeal, wheelchairCode, ffTier...} lookup from reservations."""
-    if snapshot_sequence:
-        res_doc = get_snapshot_data_as_of(
-            db,
-            flight_number=flight_number,
-            snapshot_type="reservations",
-            snapshot_sequence=snapshot_sequence,
-            origin=origin,
-            departure_date=date,
-        )
+    if ingest_snapshots is not None:
+        res_doc = snapshot_payload(ingest_snapshots.get("reservations"))
     else:
         res_query = {"flightNumber": flight_number}
         if date:
@@ -71,11 +69,10 @@ def get_passengers(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
-    snapshot_sequence: int = Query(
-        None,
+    snapshot_sequence: Annotated[int | None, Query(
         ge=1,
-        description="Load historical view as-of this snapshot sequence number",
-    ),
+        description="Load the ingest of this passenger-list snapshot sequence number",
+    )] = None,
 ):
     """Get the latest passenger list for a flight."""
     validate_date(date)
@@ -87,15 +84,16 @@ def get_passengers(
     if date:
         query["departureDate"] = date
 
+    ingest_snapshots = None
     if snapshot_sequence:
-        doc = get_snapshot_data_as_of(
+        ingest_snapshots = find_ingest_snapshots(
             db,
             flight_number=flight_number,
-            snapshot_type="passenger_list",
             snapshot_sequence=snapshot_sequence,
             origin=origin,
             departure_date=date,
         )
+        doc = snapshot_payload(ingest_snapshots.get("passenger_list"))
     else:
         doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
     if not doc:
@@ -106,8 +104,7 @@ def get_passengers(
         db,
         flight_number,
         date,
-        origin=origin,
-        snapshot_sequence=snapshot_sequence,
+        ingest_snapshots=ingest_snapshots,
     )
     passengers = doc.get("passengers", [])
     for p in passengers:

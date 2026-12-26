@@ -767,6 +767,7 @@ export interface SnapshotMeta {
   sequenceNumber: number;
   fetchedAt: string;
   checksum?: string;
+  ingestId?: string | null;
 }
 
 export interface SnapshotDeltaItem {
