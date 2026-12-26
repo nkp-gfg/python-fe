@@ -143,13 +143,31 @@ export interface StateBucket {
   businessDetail?: CabinDetail;
 }
 
+/** A passenger named in a Sabre trip report (MLX cancelled / MLC ever-booked) */
+export interface TripReportPassenger {
+  lastName: string;
+  firstName: string;
+  pnr: string;
+  passengerType: string;
+  cabin: string;
+  seat: string;
+  bookingClass: string;
+}
+
 export interface OthersSummary {
+  /** Jump seats in use, from the flight_status document (no passenger records) */
   jumpSeat: number;
+  jumpSeatCockpit?: number;
+  jumpSeatCabin?: number;
   nonRevenue: number;
   offloaded: number | null;
   noShow: number | null;
   offloadedAvailable: boolean;
   noShowAvailable: boolean;
+  /** MLX cancelled passengers behind `offloaded` (null when no trip report) */
+  offloadedPassengers?: TripReportPassenger[] | null;
+  /** MLC ever-booked passengers missing from the manifest, behind `noShow` */
+  noShowPassengers?: TripReportPassenger[] | null;
   /** Passengers on manifest who never checked in (from Sabre GetPassengerListRS) */
   notCheckedIn: number;
   /** Passengers checked in but not boarded (from Sabre GetPassengerListRS) */

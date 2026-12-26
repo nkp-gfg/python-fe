@@ -239,6 +239,20 @@ def _analyze_passengers(passengers, gender_lookup=None):
     return result
 
 
+def _trip_report_passenger(p):
+    """Identity fields of a trip-report (MLX/MLC) passenger for the dashboard."""
+    p = p or {}
+    return {
+        "lastName": p.get("lastName", "") or "",
+        "firstName": p.get("firstName", "") or "",
+        "pnr": p.get("pnr", "") or "",
+        "passengerType": p.get("passengerType", "") or "",
+        "cabin": p.get("cabin", "") or "",
+        "seat": p.get("seat", "") or "",
+        "bookingClass": p.get("bookingClass", "") or "",
+    }
+
+
 def _resolve_offloaded(offloaded, offloaded_available, flight_closed, ci_not_boarded):
     """Resolve offloaded value, availability text, and colors."""
     if offloaded_available:
@@ -1231,15 +1245,20 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
     checked_in_not_boarded = checked_in_breakdown.get("totalPassengers", 0)
 
     # --- Trip-report enrichment (optional, from MLC/MLX Sabre calls) ---
+    # The passenger-list endpoint only returns people still on the manifest,
+    # so the identities behind these counts have to travel with the dashboard.
     offloaded = None
     no_show = None
+    offloaded_passengers = None
+    no_show_passengers = None
     offloaded_available = False
     no_show_available = False
     if trip_report_doc:
         # MLX report → cancelled passengers = offloaded
         mlx = trip_report_doc.get("cancelledPassengers", [])
         if mlx is not None:
-            offloaded = len(mlx)
+            offloaded_passengers = [_trip_report_passenger(p) for p in mlx]
+            offloaded = len(offloaded_passengers)
             offloaded_available = True
 
         # MLC report → ever-booked passengers for no-show detection
@@ -1250,13 +1269,16 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
             for pax in pl.get("passengers", []):
                 key = (pax.get("pnr", ""), pax.get("lastName", "").upper())
                 current_pnr_names.add(key)
-            no_show_count = 0
-            for eb in mlc:
-                key = (eb.get("pnr", ""), eb.get("lastName", "").upper())
-                if key not in current_pnr_names:
-                    no_show_count += 1
-            no_show = no_show_count
+            no_show_passengers = [
+                _trip_report_passenger(eb) for eb in mlc
+                if (eb.get("pnr", ""), eb.get("lastName", "").upper()) not in current_pnr_names
+            ]
+            no_show = len(no_show_passengers)
             no_show_available = True
+
+    jump_seat_doc = (fs or {}).get("jumpSeat") or {}
+    jump_seat_cockpit = jump_seat_doc.get("cockpit") or 0
+    jump_seat_cabin = jump_seat_doc.get("cabin") or 0
 
     tree = _build_tree_payload(
         analysis, passenger_summary,
@@ -1431,12 +1453,17 @@ def _build_dashboard_payload(fs, pl, origin, date, change_summary, reservation_d
             "checkedIn": checked_in_breakdown,
             "boarded": boarded_breakdown,
             "others": {
-                "jumpSeat": ((fs or {}).get("jumpSeat") or {}).get("cockpit", 0) + ((fs or {}).get("jumpSeat") or {}).get("cabin", 0),
+                "jumpSeat": jump_seat_cockpit + jump_seat_cabin,
+                "jumpSeatCockpit": jump_seat_cockpit,
+                "jumpSeatCabin": jump_seat_cabin,
                 "nonRevenue": analysis.get("nonRevenue", 0),
                 "offloaded": offloaded,
                 "noShow": no_show,
                 "offloadedAvailable": offloaded_available,
                 "noShowAvailable": no_show_available,
+                # Trip-report identities behind offloaded / noShow (null when unavailable)
+                "offloadedPassengers": offloaded_passengers,
+                "noShowPassengers": no_show_passengers,
                 # Manifest-derived (always available from Sabre GetPassengerListRS)
                 "notCheckedIn": not_checked_in,
                 "checkedInNotBoarded": checked_in_not_boarded,

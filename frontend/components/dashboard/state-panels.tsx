@@ -8,11 +8,20 @@ import type { TileInfoKey } from "@/components/dashboard/tile-info-panel";
 
 export type StateCardKey = "booked" | "checkedIn" | "boarded" | "others";
 
+/**
+ * Other Passengers figures that are not a subset of the current manifest.
+ * offloaded / noShow come from trip-report identities; jumpSeat / others are
+ * flight-status counts with no passenger records behind them.
+ */
+export type OtherPopulation = "offloaded" | "noShow" | "jumpSeat" | "others";
+
 /** Describes which filters to apply when a number is clicked */
 export interface PanelFilter {
   status?: "all" | "booked" | "checkedIn" | "boarded";
   cabin?: "all" | "Y" | "J";
   type?: "all" | "revenue" | "nonRevenue" | "child" | "infant";
+  /** Open this population instead of filtering the manifest */
+  population?: OtherPopulation;
 }
 
 interface Props {
@@ -220,7 +229,7 @@ export function StatePanels({ stateSummary, phase, focusCard, onInfoClick, onCar
                   <ClickableValue
                     value={others.jumpSeat + others.nonRevenue}
                     className="text-xl font-bold tracking-tight"
-                    onClick={() => onFilterClick?.({ type: "nonRevenue" })}
+                    onClick={() => onFilterClick?.({ population: "others" })}
                   />
                   <InfoButton onClick={() => onInfoClick("others")} />
                 </div>
@@ -229,26 +238,27 @@ export function StatePanels({ stateSummary, phase, focusCard, onInfoClick, onCar
                 <ClickableRow
                   label="Jump Seat"
                   value={others.jumpSeat}
-                  onClick={() => onFilterClick?.({ type: "nonRevenue" })}
+                  onClick={() => onFilterClick?.({ population: "jumpSeat" })}
                 />
                 <ClickableRow
                   label="Non-Revenue"
                   value={others.nonRevenue}
                   onClick={() => onFilterClick?.({ type: "nonRevenue" })}
                 />
+                {/* Manifest status filters only match the inferred (~) figures */}
                 <ClickableRow
                   label="Offloaded"
                   value={others.offloadedAvailable ? others.offloaded : others.checkedInNotBoarded}
                   valueClass={(others.offloadedAvailable ? (others.offloaded ?? 0) : others.checkedInNotBoarded) > 0 ? "text-rose-500 font-semibold" : undefined}
                   inferred={!others.offloadedAvailable}
-                  onClick={() => onFilterClick?.({ status: "checkedIn" })}
+                  onClick={() => onFilterClick?.(others.offloadedAvailable ? { population: "offloaded" } : { status: "checkedIn" })}
                 />
                 <ClickableRow
                   label={others.flightClosed ? "No Show" : "Not Checked In"}
                   value={others.noShowAvailable ? others.noShow : others.notCheckedIn}
                   valueClass={(others.noShowAvailable ? (others.noShow ?? 0) : others.notCheckedIn) > 0 ? "text-orange-500 dark:text-orange-400 font-semibold" : undefined}
                   inferred={!others.noShowAvailable}
-                  onClick={() => onFilterClick?.({ status: "booked" })}
+                  onClick={() => onFilterClick?.(others.noShowAvailable ? { population: "noShow" } : { status: "booked" })}
                 />
               </div>
             </div>

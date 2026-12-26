@@ -611,7 +611,11 @@ Source: Sabre ACS_FlightDetailRS response
 
 These come from the flight_status document, NOT from
 the passenger_list. Jump seat occupants are typically
-crew or deadheading staff.`}</CodeBlock>
+crew or deadheading staff.
+
+Sabre does not name jump-seat occupants, so clicking this
+figure shows the cockpit/cabin counts only. It never opens
+the non-revenue manifest.`}</CodeBlock>
         <div className="mt-2 space-y-1">
           <KV label="Collection"><code className="text-xs bg-muted px-1 rounded">flight_status</code></KV>
           <KV label="Fields"><code className="text-xs bg-muted px-1 rounded">jumpSeat.cockpit</code>, <code className="text-xs bg-muted px-1 rounded">jumpSeat.cabin</code></KV>
@@ -663,10 +667,13 @@ the flight. This includes:
 When trip report data is available:
   offloadedAvailable = true
   offloaded = count of cancelled passengers
+  Click → lists offloadedPassengers (the MLX names)
 
 When NOT available (API not called or failed):
   offloadedAvailable = false
-  UI displays "N/A"`}</CodeBlock>
+  UI shows the manifest "checked in, not boarded" count
+  marked ~ (inferred)
+  Click → manifest filter: checked in, not boarded`}</CodeBlock>
         <div className="mt-2 space-y-1">
           <KV label="Collection"><code className="text-xs bg-muted px-1 rounded">trip_reports</code></KV>
           <KV label="Field"><code className="text-xs bg-muted px-1 rounded">cancelledPassengers[]</code> (from MLX report)</KV>
@@ -698,9 +705,13 @@ A no-show is a passenger who:
 Requires flight status FINAL or PDC to be meaningful.
 During OPENCI, passengers may still arrive.
 
+When available:
+  Click → lists noShowPassengers (MLC names not on the manifest)
+
 When NOT available:
   noShowAvailable = false
-  UI displays "N/A"`}</CodeBlock>
+  UI shows the manifest "not checked in" count marked ~ (inferred)
+  Click → manifest filter: not checked in`}</CodeBlock>
         <div className="mt-2 space-y-1">
           <KV label="Collections"><code className="text-xs bg-muted px-1 rounded">trip_reports</code> + <code className="text-xs bg-muted px-1 rounded">passenger_list</code></KV>
           <KV label="Fields"><code className="text-xs bg-muted px-1 rounded">everBookedPassengers[]</code> (MLC) vs <code className="text-xs bg-muted px-1 rounded">passengers[]</code> (manifest)</KV>
@@ -712,9 +723,12 @@ When NOT available:
         <CodeBlock>{`others total (displayed) = jumpSeat + nonRevenue
 
 Only jumpSeat and nonRevenue contribute to the headline.
+Clicking it shows the jump-seat counts and the non-revenue
+count; it does not list jump-seat occupants.
 Offloaded and noShow are shown as separate rows.
-They show "N/A" if trip report data is not yet available
-for this flight (offloadedAvailable / noShowAvailable = false).`}</CodeBlock>
+They show an inferred (~) manifest count if trip report data
+is not available for this flight
+(offloadedAvailable / noShowAvailable = false).`}</CodeBlock>
       </Section>
 
       <Section title="Source Code Reference" icon={<Code className="h-4 w-4 text-purple-500" />}>
