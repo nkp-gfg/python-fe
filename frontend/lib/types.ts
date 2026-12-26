@@ -825,6 +825,8 @@ export interface FlightStatusRecord {
   passengerCounts: Record<string, ClassCounts>;
   jumpSeat: JumpSeat;
   remarks?: RemarkEntry[];
+  /** Sabre display types (e.g. "O", "U") whose text could not be fetched. */
+  remarksUnavailable?: string[];
   codeshareInfo?: string[];
   freeTextRemarks?: string[];
 }

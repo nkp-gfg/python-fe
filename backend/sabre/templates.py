@@ -93,11 +93,25 @@ FLIGHT_STATUS = """<?xml version="1.0" encoding="UTF-8"?>
                 <DepartureDate>{departure_date}</DepartureDate>
                 <Origin>{origin}</Origin>
             </FlightInfo>
-            <Display><Type>R</Type></Display>
+            <Display><Type>{display_type}</Type></Display>
             <Client>WEB</Client>
         </v3:ACS_FlightDetailRQ>
     </soapenv:Body>
 </soapenv:Envelope>"""
+
+# ACS_FlightDetailRQ accepts exactly one Display/Type per call, so each text
+# needs its own request.
+FLIGHT_DETAIL_DISPLAY_TYPES = {
+    "R": "General remarks",
+    "O": "Oversale",
+    "F": "Check-in",
+    "B": "Baggage",
+    "P": "Pricing",
+    "U": "Cancelled itinerary",
+}
+FLIGHT_DETAIL_PRIMARY_DISPLAY_TYPE = "R"
+# Fetched alongside the primary call on every flight status ingestion.
+FLIGHT_DETAIL_EXTRA_DISPLAY_TYPES = ("O", "U")
 
 PASSENGER_LIST = """<?xml version="1.0" encoding="UTF-8"?>
 <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"

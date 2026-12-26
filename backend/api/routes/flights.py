@@ -4,6 +4,7 @@ import time
 import structlog
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from functools import lru_cache
+from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
 from backend.api.database import get_db
@@ -2011,11 +2012,10 @@ def get_flight_dashboard(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
-    snapshot_sequence: int = Query(
-        None,
+    snapshot_sequence: Annotated[int | None, Query(
         ge=1,
         description="Load historical view as-of this snapshot sequence number",
-    ),
+    )] = None,
 ):
     """
     Combined dashboard endpoint — returns flight status + deep passenger
@@ -2123,11 +2123,10 @@ def get_flight_status(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code (e.g. LHR)"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
-    snapshot_sequence: int = Query(
-        None,
+    snapshot_sequence: Annotated[int | None, Query(
         ge=1,
         description="Load historical view as-of this snapshot sequence number",
-    ),
+    )] = None,
 ):
     """
     Get the latest flight status for a flight.
