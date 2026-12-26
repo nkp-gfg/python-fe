@@ -60,7 +60,8 @@ import {
 
 import { FlightFilters } from "@/components/dashboard/flight-filters";
 import { StatePanels } from "@/components/dashboard/state-panels";
-import type { StateCardKey, PanelFilter } from "@/components/dashboard/state-panels";
+import type { StateCardKey, PanelFilter, OtherPopulation } from "@/components/dashboard/state-panels";
+import { OtherPassengerList } from "@/components/dashboard/other-passenger-list";
 import { PhaseTimeline } from "@/components/dashboard/phase-timeline";
 import { PhaseAlertBanner } from "@/components/dashboard/phase-alert-banner";
 import { BottomDetailPanel } from "@/components/dashboard/bottom-detail-panel";
@@ -148,7 +149,14 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
   const [detailPnr, setDetailPnr] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [bottomView, setBottomView] = useState<DetailView | null>(null);
-  const [activeTab, setActiveTab] = useState<"overview" | "commercial" | "readiness" | "exceptions" | "passengers" | "groups" | "standby" | "changes" | "history" | "reservations" | "activity" | "audit" | "journey" | "briefing" | "revenue" | "risk">("overview");
+  type WorkbenchTab = "overview" | "commercial" | "readiness" | "exceptions" | "passengers" | "groups" | "standby" | "changes" | "history" | "reservations" | "activity" | "audit" | "journey" | "briefing" | "revenue" | "risk";
+  const [activeTab, setActiveTabState] = useState<WorkbenchTab>("overview");
+  /** When set, the Passengers tab shows this Other Passengers population instead of the manifest */
+  const [otherPopulation, setOtherPopulation] = useState<OtherPopulation | null>(null);
+  const setActiveTab = (tab: WorkbenchTab) => {
+    setOtherPopulation(null);
+    setActiveTabState(tab);
+  };
   const [navCollapsed, setNavCollapsed] = useState(false);
   const [snapshotSequence, setSnapshotSequence] = useState<number | null>(null);
   const [selectedGroupCode, setSelectedGroupCode] = useState<string | null>(null);
@@ -166,6 +174,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
     setFilterLoyalty("all");
     setFilterNationality("all");
     setActiveTab("passengers");
+    if (f.population) setOtherPopulation(f.population);
   };
 
   const { data: flights, isLoading: flightsLoading, error: flightsError, refetch: refetchFlights, isFetching: flightsFetching } = useQuery({
@@ -423,6 +432,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
     startTransition(() => {
       setSelected(next);
       setSnapshotSequence(null);
+      setOtherPopulation(null);
       setMobileRailOpen(false);
     });
 
@@ -1792,6 +1802,14 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                     {activeTab === "passengers" && (
                       <ErrorBoundary compact label="Passengers">
                       <div className="mt-1">
+                      {otherPopulation ? (
+                      <OtherPassengerList
+                        population={otherPopulation}
+                        others={dashboard.stateSummary?.others}
+                        onShowManifest={() => setOtherPopulation(null)}
+                        onFilterClick={handlePanelFilter}
+                      />
+                      ) : (
                       <PassengerTable
                         flightNumber={effectiveSelected.flightNumber}
                         origin={effectiveSelected.origin}
@@ -1812,6 +1830,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                         filterNationality={filterNationality}
                         setFilterNationality={setFilterNationality}
                       />
+                      )}
                       </div>
                     </ErrorBoundary>
                     )}
