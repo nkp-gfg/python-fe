@@ -722,6 +722,16 @@ export function PassengerTable({
                         {p.bagCount}
                       </span>
                     )}
+                    {p.aeDetails && p.aeDetails.length > 0 && (
+                      <span
+                        className="text-[9px] text-emerald-600"
+                        title={p.aeDetails
+                          .map((ae) => `${ae.statusCode} x${ae.quantityBought} EMD ${ae.emdTicketNumber || "—"} ${ae.totalPrice} ${ae.currency}`.trim())
+                          .join("\n")}
+                      >
+                        AE {p.aeDetails.reduce((n, ae) => n + (ae.quantityBought || 0), 0)}
+                      </span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-0.5">

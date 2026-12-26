@@ -299,7 +299,7 @@ function AncillarySection({ segments }: { segments: ItinerarySegment[] }) {
     () => segments.flatMap((s) => s.aeDetails.map((ae) => ({ ...ae, flight: `${s.airline}${s.flight}` }))),
     [segments]
   );
-  const { sortKey, sortDir, toggle } = useSortable<"flight" | "groupCode" | "statusCode" | "quantity" | "price" | "usedEMD">("flight");
+  const { sortKey, sortDir, toggle } = useSortable<"flight" | "groupCode" | "statusCode" | "quantity" | "price" | "emdTicketNumber">("flight");
   const sorted = useMemo(
     () => sortBy(allAe, sortKey, sortDir, (ae, k) => {
       if (k === "quantity") return Number(ae.quantity) || 0;
@@ -326,7 +326,7 @@ function AncillarySection({ segments }: { segments: ItinerarySegment[] }) {
               <TableHead><SortHeader label="Status" field="statusCode" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Qty" field="quantity" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Price" field="price" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
-              <TableHead><SortHeader label="EMD" field="usedEMD" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
+              <TableHead><SortHeader label="EMD" field="emdTicketNumber" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -337,7 +337,7 @@ function AncillarySection({ segments }: { segments: ItinerarySegment[] }) {
                 <TableCell><Badge variant="secondary" className="text-[10px]">{ae.statusCode}</Badge></TableCell>
                 <TableCell className="text-xs">{ae.quantity}</TableCell>
                 <TableCell className="text-xs">{ae.price} {ae.currency}</TableCell>
-                <TableCell className="font-mono text-[10px]">{ae.usedEMD || "—"}</TableCell>
+                <TableCell className="font-mono text-[10px]" title={ae.usedEMD ? `Used: ${ae.usedEMD}` : undefined}>{ae.emdTicketNumber || "—"}</TableCell>
               </TableRow>
             ))}
           </TableBody>
