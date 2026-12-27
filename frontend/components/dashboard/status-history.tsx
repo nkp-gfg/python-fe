@@ -294,6 +294,11 @@ function StatusEvolutionCard({
                             <span className="text-muted-foreground mx-0.5">obd</span>
                             <span>{counts.boardingPasses}</span>
                             <span className="text-muted-foreground mx-0.5">bp</span>
+                            {counts.standbyRestriction ? (
+                              <span className="ml-0.5 text-red-600" title="Sabre standby restriction">
+                                SBY {counts.standbyRestriction}
+                              </span>
+                            ) : null}
                           </Badge>
                         ))}
                         <span className="text-[9px] text-muted-foreground ml-1">

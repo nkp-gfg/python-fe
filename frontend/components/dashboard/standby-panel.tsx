@@ -24,6 +24,28 @@ interface StandbyPanelProps {
   snapshotSequence?: number | null;
 }
 
+function ClearanceBadge({ entry }: { entry: StandbyEntry }) {
+  if (entry.clearable) {
+    return (
+      <Badge className="bg-emerald-500/15 text-emerald-600 border-transparent text-[10px]">
+        Clearable
+      </Badge>
+    );
+  }
+  return (
+    <Badge
+      className="bg-red-500/15 text-red-600 border-transparent text-[10px]"
+      title={
+        entry.standbyRestriction
+          ? `Sabre standby restriction ${entry.standbyRestriction} on cabin ${entry.cabin}`
+          : "Standby restriction for this cabin is unknown"
+      }
+    >
+      {entry.standbyRestriction ? `Restricted ${entry.standbyRestriction}` : "Restriction unknown"}
+    </Badge>
+  );
+}
+
 function AvailabilityBar({ cabin }: { cabin: CabinAvailability }) {
   const total = cabin.authorized;
   const used = total - cabin.available;
@@ -75,6 +97,7 @@ function QueueTable({
           <TableHead>Current</TableHead>
           <TableHead>Requested</TableHead>
           <TableHead>Status</TableHead>
+          <TableHead>Clearance</TableHead>
           <TableHead>Seniority</TableHead>
         </TableRow>
       </TableHeader>
@@ -124,6 +147,9 @@ function QueueTable({
                 )}
               </div>
             </TableCell>
+            <TableCell>
+              <ClearanceBadge entry={e} />
+            </TableCell>
             <TableCell className="text-xs text-muted-foreground">
               {e.seniorityDate || "—"}
             </TableCell>
@@ -160,6 +186,7 @@ export function StandbyPanel({ flightNumber, origin, date, snapshotSequence }: S
   const upgrades = data?.upgrade?.passengers ?? [];
   const standbys = data?.standby?.passengers ?? [];
   const cabins = data?.cabinAvailability ?? [];
+  const restrictions = Object.entries(data?.standbyRestrictions ?? {});
 
   return (
     <div className="space-y-6">
@@ -176,6 +203,23 @@ export function StandbyPanel({ flightNumber, origin, date, snapshotSequence }: S
             <p className="text-xs text-muted-foreground">No cabin data available.</p>
           ) : (
             cabins.map((c) => <AvailabilityBar key={c.cabin} cabin={c} />)
+          )}
+          {restrictions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <span className="text-xs text-muted-foreground">Standby restriction:</span>
+              {restrictions.map(([cls, code]) => (
+                <Badge
+                  key={cls}
+                  variant="outline"
+                  className={cn(
+                    "text-[10px] font-mono",
+                    code === "" ? "border-emerald-400 text-emerald-600" : "border-red-400 text-red-600"
+                  )}
+                >
+                  {cls}: {code === "" ? "none" : code ?? "unknown"}
+                </Badge>
+              ))}
+            </div>
           )}
         </CardContent>
       </Card>
