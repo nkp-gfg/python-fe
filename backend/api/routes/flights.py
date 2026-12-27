@@ -113,6 +113,40 @@ def _build_gender_lookup(reservation_doc):
     return lookup
 
 
+def _build_emergency_contact_lookup(reservation_doc):
+    """Count reservation travelers with a stored emergency contact per PNR+lastName."""
+    lookup = {}
+    if not reservation_doc:
+        return lookup
+    for res in reservation_doc.get("reservations", []):
+        pnr = res.get("pnr", "")
+        if not pnr:
+            continue
+        for pax in res.get("passengers", []):
+            if pax.get("hasEmergencyContact") is True:
+                key = (pnr, pax.get("lastName", "").upper())
+                lookup[key] = lookup.get(key, 0) + 1
+    return lookup
+
+
+def _count_emergency_contacts(passengers, reservation_doc):
+    """Manifest travelers covered by a stored reservation emergency contact.
+
+    Passenger-list rows never carry the flag, so it comes from Trip Search
+    reservations. Each flagged reservation traveler covers at most one manifest
+    row, so travelers sharing a PNR and surname are not all counted from one
+    contact, and a missing reservation entry counts as no contact.
+    """
+    remaining = _build_emergency_contact_lookup(reservation_doc)
+    count = 0
+    for px in passengers:
+        key = (px.get("pnr", ""), px.get("lastName", "").upper())
+        if remaining.get(key, 0) > 0:
+            remaining[key] -= 1
+            count += 1
+    return count
+
+
 def _analyze_passengers(passengers, gender_lookup=None):
     """Deep passenger analysis: cabin × gender/age/staff breakdown."""
     result = {
@@ -1102,7 +1136,7 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     }
 
     # ── 30. Emergency contact coverage ──────────────────────
-    ec_count = sum(1 for px in passengers if px.get("hasEmergencyContact"))
+    ec_count = _count_emergency_contacts(passengers, reservation_doc)
     insights["emergencyContacts"] = {
         "withContact": ec_count,
         "withoutContact": total_pax - ec_count,
