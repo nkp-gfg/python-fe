@@ -28,6 +28,7 @@ import re as _re
 from backend.feeder import storage
 from backend.feeder.converter import _strip_ns, convert_flight_status, convert_passenger_list, convert_reservations, convert_trip_report, merge_trip_reports, convert_schedule
 from backend.feeder.differ import detect_changes
+from backend.feeder.passenger_classification import is_revenue_passenger
 from backend.sabre.client import SabreClient, SabreError
 from backend.sabre import templates
 import json
@@ -301,7 +302,7 @@ def _process_api_call(api_type, snapshot_type, flight_info,
             "totalSouls": converted.get("totalSouls", len(passengers)),
             "checkedIn": sum(1 for p in passengers if p.get("isCheckedIn")),
             "boarded": sum(1 for p in passengers if p.get("isBoarded")),
-            "revenue": sum(1 for p in passengers if p.get("isRevenue")),
+            "revenue": sum(1 for p in passengers if is_revenue_passenger(p)),
         }
     elif snapshot_type == "flight_status":
         summary = {

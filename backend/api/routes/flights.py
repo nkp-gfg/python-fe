@@ -9,6 +9,7 @@ from pymongo.errors import PyMongoError
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.passenger_classification import is_company_travel, is_revenue_passenger
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["flights"])
@@ -143,10 +144,10 @@ def _analyze_passengers(passengers, gender_lookup=None):
     }
     for p in passengers:
         cabin = p.get("cabin", "Y")
-        is_revenue = p.get("isRevenue", True)
-        # Staff = employee type OR non-revenue indicator.
+        is_revenue = is_revenue_passenger(p)
+        # Staff = employee or positive-space type OR non-revenue indicator.
         # Note: "S" = Standby (can be revenue), not staff.
-        is_staff = p.get("passengerType") == "E" or not is_revenue
+        is_staff = is_company_travel(p)
         edit_codes = p.get("editCodes", [])
         is_child = p.get("isChild", False)
         has_infant = p.get("hasInfant", False)

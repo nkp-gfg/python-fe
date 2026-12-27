@@ -89,7 +89,7 @@ Normalized output of `convert_passenger_list()`:
 | `boardingPassIssued` | bool | BP issued flag |
 | `checkInSequence` | string | Sequence number |
 | `checkInDate`, `checkInTime` | string | Check-in timestamp |
-| `isRevenue` | bool | Revenue passenger |
+| `isRevenue` | bool | Sabre Revenue indicator. Revenue counts also exclude type `P` (see `backend/feeder/passenger_classification.py`) |
 | `isThru` | bool | Thru traffic (ThruIndicator) |
 | `isChild` | bool | `CHD` edit code present |
 | `hasInfant` | bool | `INF` edit code present |

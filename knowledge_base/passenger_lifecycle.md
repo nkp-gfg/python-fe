@@ -13,7 +13,7 @@
 | Code | Meaning | `isRevenue` | Notes |
 |------|---------|-------------|-------|
 | `F` | Full fare | true | Standard revenue passenger |
-| `P` | Positive space (non-revenue) | varies | Company travel |
+| `P` | Positive space (non-revenue) | varies | Company travel — always counted as staff / non-revenue, even when Sabre sends the Revenue indicator |
 | `E` | Employee | false | Staff (`corpId='T'`) |
 | `S` | Standby | varies | May be revenue standby |
 
