@@ -54,6 +54,56 @@ def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _text(val):
+    """Element text as a stripped string; '' for absent or empty elements."""
+    if val is None:
+        return ""
+    if isinstance(val, dict):
+        return _text(val.get("#text"))
+    if isinstance(val, list):
+        return "; ".join(t for t in (_text(v) for v in val) if t)
+    return str(val).strip()
+
+
+def _home_printed_bag_tag(val):
+    """Flatten HomePrintedBagTag (restriction attribute + every Reason) to display text."""
+    if val is None:
+        return ""
+    if not isinstance(val, dict):
+        return _text(val)
+    parts = []
+    restriction = _text(val.get("@restriction"))
+    if restriction:
+        parts.append(f"restriction={restriction}")
+    reason_lists = _ensure_list(val.get("ReasonList"))
+    for reason_list in reason_lists:
+        if not isinstance(reason_list, dict):
+            text = _text(reason_list)
+            if text:
+                parts.append(text)
+            continue
+        for reason in _ensure_list(reason_list.get("Reason")):
+            text = _text(reason)
+            code = _text(reason.get("@code")) if isinstance(reason, dict) else ""
+            if code and text:
+                parts.append(f"[{code}] {text}")
+            elif code or text:
+                parts.append(code or text)
+    if not parts:
+        parts.append(_text(val))
+    return "; ".join(p for p in parts if p)
+
+
+def _baggage_route_restrictions(br):
+    """Restriction fields Sabre returns on a BaggageRoute, as display strings."""
+    return {
+        "petRestriction": _text(br.get("PetRestriction")),
+        "shortCheckinReason": _text(br.get("ShortCheckinReason")),
+        "baggageRestrictionLimit": _text(br.get("BaggageRestrictionLimit")),
+        "homePrintedBagTag": _home_printed_bag_tag(br.get("HomePrintedBagTag")),
+    }
+
+
 # ── Flight Status ──────────────────────────────────────────────────────────
 
 def _extract_flight_remarks(data):
@@ -298,6 +348,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
                     "origin": br.get("Origin", ""),
                     "destination": br.get("Destination", ""),
                     "segmentStatus": br.get("SegmentStatus", ""),
+                    **_baggage_route_restrictions(br),
                 })
 
         passengers.append({
@@ -867,6 +918,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
         for br in _ensure_list(
             (pax.get("BaggageRouteList") or {}).get("BaggageRoute", [])
         ):
+            if not isinstance(br, dict):
+                continue
             baggage_routes.append({
                 "segmentId": br.get("SegmentID", ""),
                 "airline": br.get("Airline", ""),
@@ -882,8 +935,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 "bookingClass": br.get("BookingClass", ""),
                 "segmentStatus": br.get("SegmentStatus", ""),
                 "lateCheckin": br.get("LateCheckin", "false") == "true",
-                "homePrintedBagTag": br.get("HomePrintedBagTag", ""),
                 "bagEmbargo": br.get("BagEmbargo", "false") == "true",
+                **_baggage_route_restrictions(br),
             })
 
         # Passenger itinerary segments
