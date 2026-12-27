@@ -458,6 +458,7 @@ def _categorize_event(change_type: str) -> str:
         "BOARDING_TIME_CHANGE": "flight",
         "JUMPSEAT_CHANGE": "flight",
         "COUNT_CHANGE": "capacity",
+        "STANDBY_RESTRICTION_CHANGE": "standby",
         "RESERVATION_ADDED": "reservation",
         "RESERVATION_REMOVED": "reservation",
         "RESERVATION_PARTY_CHANGE": "reservation",
@@ -532,6 +533,11 @@ def _describe_event(change: dict) -> str:
     if change_type == "COUNT_CHANGE":
         field = change.get("field", "")
         return f"{field}: {old_val} → {new_val}"
+
+    if change_type == "STANDBY_RESTRICTION_CHANGE":
+        cls = change.get("field", "").split(".")[1:2]
+        cls_str = f" ({cls[0]})" if cls else ""
+        return f"Standby restriction{cls_str}: {old_val or 'none'} → {new_val or 'none'}"
 
     if change_type == "RESERVATION_ADDED":
         return "Reservation added"

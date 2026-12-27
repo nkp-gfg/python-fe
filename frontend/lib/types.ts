@@ -26,6 +26,8 @@ export interface ClassCounts {
   meals: number;
   revenue: number;
   nonRevenue: number;
+  /** Sabre StandbyRestriction for this class; "" when none was sent. Absent on records stored before it was captured. */
+  standbyRestriction?: string;
 }
 
 export interface JumpSeat {
@@ -573,6 +575,10 @@ export interface StandbyEntry {
   isCheckedIn: boolean;
   boardingPassIssued: boolean;
   isRevenue: boolean;
+  /** Sabre StandbyRestriction on this cabin; null when unknown. */
+  standbyRestriction: string | null;
+  /** True only when the cabin is known to carry no standby restriction. */
+  clearable: boolean;
 }
 
 export interface CabinAvailability {
@@ -588,6 +594,7 @@ export interface StandbyListResponse {
   departureDate: string;
   fetchedAt: string;
   cabinAvailability: CabinAvailability[];
+  standbyRestrictions: Record<string, string | null>;
   upgrade: { total: number; passengers: StandbyEntry[] };
   standby: { total: number; passengers: StandbyEntry[] };
 }

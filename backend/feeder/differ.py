@@ -170,6 +170,15 @@ def diff_flight_status(before_snap, after_snap, flight_info):
                     old_value=bv,
                     new_value=av,
                 ))
+        before_restriction = bc.get("standbyRestriction") or ""
+        after_restriction = ac.get("standbyRestriction") or ""
+        if before_restriction != after_restriction:
+            changes.append(_make_change(
+                flight_info, "STANDBY_RESTRICTION_CHANGE", before_id, after_id,
+                field=f"passengerCounts.{cls}.standbyRestriction",
+                old_value=before_restriction,
+                new_value=after_restriction,
+            ))
 
     return changes
 

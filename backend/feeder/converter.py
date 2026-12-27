@@ -122,6 +122,27 @@ def _extract_free_text_remarks(itin):
     return remarks
 
 
+def _standby_restriction(val):
+    """Normalize an ACS StandbyRestriction value; '' means Sabre sent none."""
+    if isinstance(val, dict):
+        val = val.get("#text")
+    if val is None:
+        return ""
+    return str(val).strip()
+
+
+def standby_restrictions_from_raw(raw_data):
+    """Map classOfService -> StandbyRestriction from a raw ACS_FlightDetailRS body."""
+    if not isinstance(raw_data, dict):
+        return {}
+    counts_raw = _ensure_list(_strip_ns(raw_data).get("PassengerCounts", []))
+    return {
+        c.get("@classOfService", "?"): _standby_restriction(c.get("StandbyRestriction"))
+        for c in counts_raw
+        if isinstance(c, dict)
+    }
+
+
 def convert_flight_status(raw_data, airline, flight_number, origin, departure_date=""):
     """Convert ACS_FlightDetailRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -148,6 +169,7 @@ def convert_flight_status(raw_data, airline, flight_number, origin, departure_da
             "meals": _safe_int(c.get("Meals")),
             "revenue": _safe_int(c.get("Local")) - _safe_int(c.get("NonRevenueLocal")),
             "nonRevenue": _safe_int(c.get("NonRevenueLocal")),
+            "standbyRestriction": _standby_restriction(c.get("StandbyRestriction")),
         }
 
     doc = {

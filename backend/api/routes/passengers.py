@@ -6,7 +6,7 @@ from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
 from backend.sabre.client import SabreClient, SabreError
-from backend.feeder.converter import convert_passenger_data
+from backend.feeder.converter import convert_passenger_data, standby_restrictions_from_raw
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["passengers"])
@@ -17,6 +17,43 @@ def _strip_id(doc):
         doc.pop("_id", None)
         doc.pop("_raw", None)
     return doc
+
+
+def _load_standby_restrictions(db, flight_number, origin, departure_date, snapshot_sequence=None):
+    """Per-class StandbyRestriction from the flight status of the given leg.
+
+    A class maps to None when the stored status predates the field and its
+    raw response is unavailable, so callers can tell "unknown" from "none".
+    """
+    if not origin or not departure_date:
+        return {}
+    if snapshot_sequence:
+        status = get_snapshot_data_as_of(
+            db,
+            flight_number=flight_number,
+            snapshot_type="flight_status",
+            snapshot_sequence=snapshot_sequence,
+            origin=origin,
+            departure_date=departure_date,
+        )
+    else:
+        status = db["flight_status"].find_one(
+            {"flightNumber": flight_number, "origin": origin, "departureDate": departure_date},
+            sort=[("fetchedAt", -1)],
+        )
+    if not status:
+        return {}
+
+    raw_codes = None
+    restrictions = {}
+    for cls, counts in (status.get("passengerCounts") or {}).items():
+        if isinstance(counts, dict) and "standbyRestriction" in counts:
+            restrictions[cls] = counts.get("standbyRestriction") or ""
+            continue
+        if raw_codes is None:
+            raw_codes = standby_restrictions_from_raw(status.get("_raw"))
+        restrictions[cls] = raw_codes.get(cls)
+    return restrictions
 
 
 def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_sequence=None):
@@ -203,6 +240,10 @@ def get_standby_list(
       (PriorityCode like B01, B02, etc.). Sorted by seniorityDate then lineNumber.
 
     Only passengers who are NOT yet checked-in are included (pending clearance).
+
+    Each entry carries the StandbyRestriction Sabre set on its cabin for this
+    flight leg. ``clearable`` is true only when that cabin is known to have no
+    restriction.
     """
     validate_date(date)
     validate_origin(origin)
@@ -228,6 +269,14 @@ def get_standby_list(
         raise HTTPException(status_code=404, detail="Passenger list not found")
 
     passengers = doc.get("passengers", [])
+    # Restrictions must come from the same leg as the manifest being served.
+    restrictions = _load_standby_restrictions(
+        db,
+        flight_number,
+        doc.get("origin") or origin,
+        doc.get("departureDate") or date,
+        snapshot_sequence,
+    )
 
     upgrade_list = []
     standby_list = []
@@ -254,6 +303,9 @@ def get_standby_list(
             "boardingPassIssued": p.get("boardingPassIssued", False),
             "isRevenue": p.get("isRevenue", True),
         }
+        restriction = restrictions.get(entry["cabin"])
+        entry["standbyRestriction"] = restriction
+        entry["clearable"] = restriction == ""
 
         if priority == "UPG":
             upgrade_list.append(entry)
@@ -282,6 +334,7 @@ def get_standby_list(
         "departureDate": doc.get("departureDate", ""),
         "fetchedAt": doc.get("fetchedAt", ""),
         "cabinAvailability": cabin_availability,
+        "standbyRestrictions": restrictions,
         "upgrade": {
             "total": len(upgrade_list),
             "passengers": upgrade_list,
