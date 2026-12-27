@@ -27,7 +27,7 @@
 | 4   | `rule_cabin_overcapacity`            | More passengers in cabin than `authorized` capacity                |
 | 5   | `rule_duplicate_seats`               | Same seat assigned to multiple passengers                          |
 | 11  | `rule_informal_cabin_move`           | Cabin changed but `bookingClass` not updated (undocumented move)   |
-| 12  | `rule_staff_in_premium_no_upgrade`   | Staff (`corpId='T'`) in J/F cabin with no upgrade event in changes |
+| 12  | `rule_staff_in_premium_no_upgrade`   | Staff (`passengerType='E'` or a `seniorityDate`) in J/F cabin with no upgrade event in changes. `corpId='T'` is the e-ticket marker and is not used |
 
 ### WARNING
 
