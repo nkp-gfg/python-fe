@@ -161,6 +161,11 @@ function ItinerarySection({ segments }: { segments: ItinerarySegment[] }) {
               <span className="font-mono text-sm font-medium">{seg.destination}</span>
               <Badge variant="secondary" className="ml-auto text-[10px]">{seg.cabin}</Badge>
               {seg.seat && <Badge variant="outline" className="text-[10px]">{seg.seat}</Badge>}
+              {seg.isBoarded ? (
+                <Badge variant="outline" className="text-[10px] border-emerald-300 text-emerald-600">Boarded</Badge>
+              ) : seg.isCheckedIn ? (
+                <Badge variant="outline" className="text-[10px] border-amber-300 text-amber-600">Checked in, not boarded</Badge>
+              ) : null}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span>Class: {seg.bookingClass}</span>

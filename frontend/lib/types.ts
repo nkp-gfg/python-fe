@@ -659,6 +659,10 @@ export interface ItinerarySegment {
   aircraftType: string;
   cabin: string;
   seat: string;
+  /** Sabre GetPassengerData flag: "*" checked in, not boarded; "-" boarded. */
+  boardingPassFlag: string;
+  isCheckedIn: boolean;
+  isBoarded: boolean;
   passengerType: string;
   priority: string;
   bagCount: number;
