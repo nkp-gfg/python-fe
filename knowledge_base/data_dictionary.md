@@ -57,7 +57,7 @@ Normalized output of `convert_flight_status()`:
 | `passengerCounts` | object | Per-class: authorized, booked, available, thru, local, onBoard, boardingPasses, meals, revenue, nonRevenue |
 | `jumpSeat` | object | `{cockpit, cabin}` counts |
 | `remarks`, `freeTextRemarks` | array | Flight remarks |
-| `codeshareInfo` | array | Codeshare details |
+| `codeshareInfo` | array | Partner carriers from dedicated `OperatingAirline` / `Codeshare` elements only (never `FreeTextInfoList`) |
 | `fetchedAt` | string | ISO timestamp |
 | `_raw` | object | Original parsed data |
 

@@ -9,6 +9,7 @@ from pymongo.errors import PyMongoError
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.converter import published_codeshare_info
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["flights"])
@@ -46,6 +47,13 @@ def _strip_id(doc):
         doc.pop("_id", None)
         doc.pop("_raw", None)
     return doc
+
+
+def _strip_flight_status(doc):
+    """_strip_id for flight_status docs; re-derives codeshareInfo from _raw first."""
+    if doc:
+        doc["codeshareInfo"] = published_codeshare_info(doc)
+    return _strip_id(doc)
 
 
 def _empty_cabin_detail():
@@ -1940,9 +1948,9 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
 
     def fetch_flight_status():
         if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "flight_status", snapshot_sequence, origin, date)
+            return _strip_flight_status(get_snapshot_data_as_of(db, flight_number, "flight_status", snapshot_sequence, origin, date))
         doc = db["flight_status"].find_one(query, sort=[("fetchedAt", -1)])
-        return _strip_id(doc)
+        return _strip_flight_status(doc)
 
     def fetch_passenger_list():
         if snapshot_sequence:
@@ -2155,7 +2163,7 @@ def get_flight_status(
         doc = db["flight_status"].find_one(query, sort=[("fetchedAt", -1)])
     if not doc:
         raise HTTPException(status_code=404, detail="Flight status not found")
-    return _strip_id(doc)
+    return _strip_flight_status(doc)
 
 
 @router.get("/{flight_number}/status/history")
@@ -2176,7 +2184,7 @@ def get_flight_status_history(
         query["departureDate"] = date
 
     cursor = db["flight_status"].find(query).sort("fetchedAt", -1).limit(limit)
-    return [_strip_id(doc) for doc in cursor]
+    return [_strip_flight_status(doc) for doc in cursor]
 
 
 @router.get("/{flight_number}/phase-journey")
