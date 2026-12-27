@@ -562,18 +562,22 @@ function RevenueClassMixInfo() {
         <h3 className="text-lg font-semibold">Revenue Class Mix</h3>
         <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
           Distribution of booking classes (fare buckets) across passengers. Classes like Y/B/M/H are economy
-          fare levels; J/C/D/I are business class fare levels.
+          fare levels; J/C/D/I are business class fare levels. The J and Y cabin bars group classes by the
+          cabin Sabre records on each passenger, not by the class letter.
         </p>
       </div>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
         <KV label="Collection"><FieldBadge name="passenger_list" /></KV>
-        <KV label="Field"><FieldBadge name="passengers[].bookingClass" /></KV>
-        <KV label="Sabre Source">GetPassengerListRS → BookingClass</KV>
+        <KV label="Field"><FieldBadge name="passengers[].bookingClass" />, <FieldBadge name="passengers[].cabin" /></KV>
+        <KV label="Sabre Source">GetPassengerListRS → BookingClass, Cabin</KV>
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <CodeBlock>{`for each passenger:
   bc = passenger.bookingClass
-  if bc: class_dist[bc] += 1
+  if bc:
+    class_dist[bc] += 1
+    cabin = "J" if passenger.cabin == "J" else "Y"
+    cabin_class_dist[cabin][bc] += 1
 sorted descending by count`}</CodeBlock>
       </Section>
     </div>

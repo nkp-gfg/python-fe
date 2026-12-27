@@ -559,9 +559,8 @@ function RevenueOpportunities({ insights, noShows, total }: { insights: FlightIn
     }
 
     // Low load factor in business
-    const businessCabinSummary = insights.revenueClassMix ? Object.entries(insights.revenueClassMix)
-      .filter(([cls]) => BUSINESS_CLASSES.has(cls.toUpperCase()))
-      .reduce((sum, [, count]) => sum + count, 0) : 0;
+    const businessCabinSummary = Object.values(insights.revenueCabinMix.J)
+      .reduce((sum, count) => sum + count, 0);
     if (businessCabinSummary > 0 && businessCabinSummary < 15 && insights.standbyUpgrade.upgradeTotal > 0) {
       ops.push({
         label: "Business Upsell",
@@ -611,5 +610,3 @@ function RevenueOpportunities({ insights, noShows, total }: { insights: FlightIn
     </Card>
   );
 }
-
-const BUSINESS_CLASSES = new Set(["J", "C", "D", "Z", "R", "F"]);

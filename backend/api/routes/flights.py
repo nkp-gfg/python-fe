@@ -936,12 +936,22 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
 
     # ── 17. Revenue class mix (booking class distribution) ──
     class_dist = {}
+    # Booking-class letters do not map to a fixed cabin (Sabre sells class I
+    # in cabin J), so the cabin split uses the cabin stored on each passenger,
+    # matching analysis.business / analysis.economy.
+    cabin_class_dist = {"J": {}, "Y": {}}
     for px in passengers:
         bc = px.get("bookingClass", "")
         if bc:
             class_dist[bc] = class_dist.get(bc, 0) + 1
+            cabin_bucket = cabin_class_dist["J" if px.get("cabin") == "J" else "Y"]
+            cabin_bucket[bc] = cabin_bucket.get(bc, 0) + 1
     insights["revenueClassMix"] = dict(
         sorted(class_dist.items(), key=lambda x: -x[1]))
+    insights["revenueCabinMix"] = {
+        cabin: dict(sorted(dist.items(), key=lambda x: -x[1]))
+        for cabin, dist in cabin_class_dist.items()
+    }
 
     # ── 18. VCR / ticket status ─────────────────────────────
     vcr_types = {}
