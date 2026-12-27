@@ -651,7 +651,7 @@ export function CommercialInsightsTab({ insights, totalPassengers, onOpenInfo }:
     { label: "Sold", value: totalPassengers, fill: palette[0], helper: "Current passenger base on this departure." },
     { label: "Ticketed", value: insights.ticketStatus.withTicket, fill: palette[2], helper: `${insights.ticketStatus.ticketPct}% with ticket records.` },
     { label: "Boarding Pass", value: insights.boardingPasses.issued, fill: palette[1], helper: `${insights.boardingPasses.issuedPct}% issued.` },
-    { label: "Checked In", value: insights.boardingRate.checkedIn, fill: palette[3], helper: `${insights.boardingRate.checkedInPct}% checked in.` },
+    { label: "Checked In", value: insights.boardingRate.checkedIn + insights.boardingRate.boarded, fill: palette[3], helper: `${insights.boardingRate.checkedInPct}% checked in.` },
     { label: "Boarded", value: insights.boardingRate.boarded, fill: palette[4], helper: `${insights.boardingRate.boardedPct}% boarded.` },
   ], [insights.boardingPasses.issued, insights.boardingPasses.issuedPct, insights.boardingRate.boarded, insights.boardingRate.boardedPct, insights.boardingRate.checkedIn, insights.boardingRate.checkedInPct, insights.ticketStatus.ticketPct, insights.ticketStatus.withTicket, totalPassengers]);
   const channelFamilySegments = useMemo(() => [
