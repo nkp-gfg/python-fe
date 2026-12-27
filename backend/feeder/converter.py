@@ -37,6 +37,50 @@ def _safe_int(val, default=0):
         return default
 
 
+def _parse_xml_bool(val):
+    """Parse an xsd:boolean attribute; absent or unrecognised means False."""
+    if isinstance(val, bool):
+        return val
+    return str(val or "").strip().lower() in ("true", "1")
+
+
+def _node_text(val):
+    if isinstance(val, dict):
+        val = val.get("#text")
+    return "" if val is None else str(val)
+
+
+def _edit_code_attributes(edit):
+    """Map each EditCodeAttribute name to its Value text for a PassengerEdit.
+
+    Sabre sends the values as child elements
+    (EditCodeAttributeList/EditCodeAttribute[@name]/Values/Value), not as
+    XML attributes on the Edit element. Multiple values are joined with ", ".
+    """
+    attributes = {}
+    attr_list = edit.get("EditCodeAttributeList")
+    if not isinstance(attr_list, dict):
+        return attributes
+    for attr in _ensure_list(attr_list.get("EditCodeAttribute")):
+        if not isinstance(attr, dict):
+            continue
+        name = attr.get("@name")
+        if not name:
+            continue
+        values_node = attr.get("Values")
+        raw_values = (
+            values_node.get("Value") if isinstance(values_node, dict) else None
+        )
+        values = [
+            text for text in (_node_text(v) for v in _ensure_list(raw_values))
+            if text
+        ]
+        if name in attributes and attributes[name]:
+            values = [attributes[name]] + values
+        attributes[name] = ", ".join(values)
+    return attributes
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -1015,10 +1059,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
             if isinstance(edit, dict):
                 passenger_edits.append({
                     "name": edit.get("@name", ""),
-                    "attributes": {
-                        k.lstrip("@"): v for k, v in edit.items()
-                        if k.startswith("@") and k != "@name"
-                    },
+                    "infant": _parse_xml_bool(edit.get("@infant")),
+                    "attributes": _edit_code_attributes(edit),
                 })
 
         # Timatic info

@@ -690,6 +690,7 @@ export interface DocsData {
 
 export interface PassengerEditEntry {
   name: string;
+  infant: boolean;
   attributes: Record<string, string>;
 }
 
