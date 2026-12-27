@@ -40,6 +40,10 @@ def _pax_name(p):
     return f"{p.get('lastName', '')}/{p.get('firstName', '')}".strip("/")
 
 
+def _traveler_key(p):
+    return (p.get("pnr") or "", p.get("lastName") or "", p.get("firstName") or "")
+
+
 # ── Individual Rule Functions ─────────────────────────────────────────────
 
 def rule_desired_upgrade_not_processed(passengers, changes):
@@ -339,40 +343,40 @@ def rule_informal_cabin_move(passengers, changes):
     was never updated — indicates an informal/unprocessed upgrade.
     """
     alerts = []
-    # PNRs that had cabin change
-    cabin_changed_pnrs = set()
-    # PNRs that had class change
-    class_changed_pnrs = set()
+    # Several travelers can share one PNR, so events are matched per traveler
+    # using the same PNR + name key the differ stores on each change.
+    cabin_changed = set()
+    class_changed = set()
 
     for c in changes:
         ct = c.get("changeType", "")
-        pax = c.get("passenger", {})
-        pnr = pax.get("pnr", "")
+        key = _traveler_key(c.get("passenger") or {})
         if ct == "CABIN_CHANGE":
-            cabin_changed_pnrs.add(pnr)
+            cabin_changed.add(key)
         elif ct == "CLASS_CHANGE":
-            class_changed_pnrs.add(pnr)
+            class_changed.add(key)
 
-    informal = cabin_changed_pnrs - class_changed_pnrs
+    informal = cabin_changed - class_changed
     if not informal:
         return alerts
 
-    pax_by_pnr = {p.get("pnr"): p for p in passengers}
-    for pnr in informal:
-        p = pax_by_pnr.get(pnr)
-        if p:
-            alerts.append(_alert(
-                "INFORMAL_CABIN_MOVE",
-                CRITICAL,
-                f"Cabin changed but booking class not updated (cabin={p.get('cabin')}, "
-                f"bookingClass={p.get('bookingClass')})",
-                pnr=pnr,
-                passenger_name=_pax_name(p),
-                details={
-                    "currentCabin": p.get("cabin"),
-                    "bookingClass": p.get("bookingClass"),
-                },
-            ))
+    for p in passengers:
+        key = _traveler_key(p)
+        if key not in informal:
+            continue
+        informal.discard(key)
+        alerts.append(_alert(
+            "INFORMAL_CABIN_MOVE",
+            CRITICAL,
+            f"Cabin changed but booking class not updated (cabin={p.get('cabin')}, "
+            f"bookingClass={p.get('bookingClass')})",
+            pnr=p.get("pnr"),
+            passenger_name=_pax_name(p),
+            details={
+                "currentCabin": p.get("cabin"),
+                "bookingClass": p.get("bookingClass"),
+            },
+        ))
     return alerts
 
 
