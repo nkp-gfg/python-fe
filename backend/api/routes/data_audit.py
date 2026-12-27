@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from backend.api.database import get_db
 from backend.api.postgres import query_all
 from backend.api.validators import validate_date, validate_flight_number
+from backend.feeder.passenger_classification import is_company_travel, is_revenue_passenger
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/data-audit", tags=["data-audit"])
@@ -362,7 +363,7 @@ def _aggregate_mongo_pax(doc: dict) -> dict:
     for pax in passengers:
         is_checked_in = pax.get("isCheckedIn", False)
         is_boarded = pax.get("isBoarded", False)
-        is_revenue = pax.get("isRevenue", True)
+        is_revenue = is_revenue_passenger(pax)
         is_standby = pax.get("isStandby", False)
         pax_type = (pax.get("passengerType") or "").upper()
         cabin = (pax.get("cabin") or "").upper()
@@ -379,7 +380,7 @@ def _aggregate_mongo_pax(doc: dict) -> dict:
         else:
             non_revenue += 1
 
-        if pax_type in ("E", "S") or not is_revenue:
+        if pax_type == "S" or is_company_travel(pax):
             staff += 1
 
         if is_standby:

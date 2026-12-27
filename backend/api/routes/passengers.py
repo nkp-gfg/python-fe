@@ -7,6 +7,7 @@ from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
 from backend.sabre.client import SabreClient, SabreError
 from backend.feeder.converter import convert_passenger_data
+from backend.feeder.passenger_classification import is_revenue_passenger
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["passengers"])
@@ -153,7 +154,7 @@ def get_passenger_summary(
     total = len(passengers)
     checked_in = sum(1 for p in passengers if p.get("isCheckedIn"))
     boarded = sum(1 for p in passengers if p.get("isBoarded"))
-    revenue = sum(1 for p in passengers if p.get("isRevenue"))
+    revenue = sum(1 for p in passengers if is_revenue_passenger(p))
     non_revenue = total - revenue
 
     # Per cabin breakdown
