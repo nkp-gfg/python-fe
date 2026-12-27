@@ -40,12 +40,48 @@ def _pax_name(p):
     return f"{p.get('lastName', '')}/{p.get('firstName', '')}".strip("/")
 
 
+# bookingClass and desiredBookingClass are class-of-service letters, while
+# cabin is a cabin letter, so "F" or "C" as a class can still sit in cabin J.
+# Union of the business-class letters used by flights.py and the dashboard.
+BUSINESS_CABIN_CLASSES = frozenset({"J", "C", "D", "I", "R", "Z", "F"})
+
+
+def _field(p, key):
+    return (p.get(key) or "").strip().upper()
+
+
+def _cabin_for_class(class_letter):
+    """Cabin implied by a class-of-service letter ("" when unknown)."""
+    if not class_letter:
+        return ""
+    return "J" if class_letter in BUSINESS_CABIN_CLASSES else "Y"
+
+
+def _awaiting_desired_class(p):
+    """
+    True when the passenger requested a different class of service and is
+    still seated in the cabin of their original booking class, i.e. has not
+    yet been moved into the cabin of the requested class.
+    """
+    desired = _field(p, "desiredBookingClass")
+    booking = _field(p, "bookingClass")
+    cabin = _field(p, "cabin")
+    if not desired or not cabin or booking == desired:
+        return False
+    if cabin == _cabin_for_class(desired):
+        return False
+    original_cabin = _cabin_for_class(booking)
+    if original_cabin and cabin != original_cabin:
+        return False
+    return True
+
+
 # ── Individual Rule Functions ─────────────────────────────────────────────
 
 def rule_desired_upgrade_not_processed(passengers, changes):
     """
     Passengers who have desiredBookingClass set, are boarded,
-    but cabin still matches their original bookingClass (not upgraded).
+    but are still in the cabin of their original bookingClass (not upgraded).
     """
     alerts = []
     # Build set of PNRs that received UPGRADE_CONFIRMED or CABIN_CHANGE (upgrade direction)
@@ -67,7 +103,7 @@ def rule_desired_upgrade_not_processed(passengers, changes):
         booking = p.get("bookingClass", "")
         pnr = p.get("pnr", "")
 
-        if desired and cabin != desired and p.get("isBoarded"):
+        if p.get("isBoarded") and _awaiting_desired_class(p):
             if pnr not in upgraded_pnrs:
                 alerts.append(_alert(
                     "UPGRADE_DESIRED_NOT_PROCESSED",
@@ -298,7 +334,7 @@ def rule_upgrade_queue_skipped(passengers, changes):
     for desired, candidates in candidates_by_desired.items():
         upgraded = [p for p in candidates if p.get("pnr") in upgraded_pnrs]
         not_upgraded = [p for p in candidates if p.get("pnr") not in upgraded_pnrs
-                        and p.get("cabin") != desired]  # Still waiting
+                        and _awaiting_desired_class(p)]
 
         for skipped in not_upgraded:
             skip_seniority = skipped.get("seniorityDate", "9999-12-31")
