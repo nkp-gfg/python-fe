@@ -30,6 +30,18 @@ def _ensure_list(val):
     return [val]
 
 
+def _as_dict(val):
+    """Return val if it is a dict, else {} (xmltodict yields None/str for empty elements)."""
+    return val if isinstance(val, dict) else {}
+
+
+def _text(val):
+    """Text content of an xmltodict value that may carry attributes."""
+    if isinstance(val, dict):
+        val = val.get("#text", "")
+    return str(val or "").strip()
+
+
 def _safe_int(val, default=0):
     try:
         return int(val)
@@ -90,7 +102,7 @@ def _extract_codeshare_info(itin):
     """Extract codeshare/partner info from FreeTextInfoList."""
     info = []
     fti_list = _ensure_list(
-        (itin.get("FreeTextInfoList") or {}).get("FreeTextInfo", [])
+        _as_dict(itin.get("FreeTextInfoList")).get("FreeTextInfo", [])
     )
     for fti in fti_list:
         if isinstance(fti, dict):
@@ -108,7 +120,7 @@ def _extract_free_text_remarks(itin):
     """Extract ALL FreeTextInfoList entries as a flat text array."""
     remarks = []
     fti_list = _ensure_list(
-        (itin.get("FreeTextInfoList") or {}).get("FreeTextInfo", [])
+        _as_dict(itin.get("FreeTextInfoList")).get("FreeTextInfo", [])
     )
     for fti in fti_list:
         if isinstance(fti, dict):
@@ -122,16 +134,37 @@ def _extract_free_text_remarks(itin):
     return remarks
 
 
+def _select_itinerary(itineraries, origin):
+    """Pick the ItineraryInfoResponse for the requested origin.
+
+    ACS_FlightDetailRS allows up to 99 ItineraryInfoResponse elements, so the
+    first one is not necessarily the requested departure station.
+    """
+    candidates = [it for it in _ensure_list(itineraries) if isinstance(it, dict)]
+    wanted = _text(origin).upper()
+    for it in candidates:
+        if wanted and _text(it.get("Origin")).upper() == wanted:
+            return it
+    return candidates[0] if candidates else {}
+
+
 def convert_flight_status(raw_data, airline, flight_number, origin, departure_date=""):
     """Convert ACS_FlightDetailRS dict into a clean MongoDB document."""
-    data = _strip_ns(raw_data)
-    itin = data.get("ItineraryResponseList", {}).get(
-        "ItineraryInfoResponse", {})
-    legs = _ensure_list(
-        data.get("LegInfoList", {}).get("LegInfo", [])
+    data = _as_dict(_strip_ns(raw_data))
+    itin = _select_itinerary(
+        _as_dict(data.get("ItineraryResponseList")).get("ItineraryInfoResponse"),
+        origin,
     )
-    counts_raw = _ensure_list(data.get("PassengerCounts", []))
-    jump = data.get("JumpSeat", {})
+    legs = [
+        leg for leg in _ensure_list(
+            _as_dict(data.get("LegInfoList")).get("LegInfo"))
+        if isinstance(leg, dict)
+    ]
+    counts_raw = [
+        c for c in _ensure_list(data.get("PassengerCounts"))
+        if isinstance(c, dict)
+    ]
+    jump = _as_dict(data.get("JumpSeat"))
 
     # Build passenger counts per class
     pax_counts = {}
