@@ -19,6 +19,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { FlightDashboard, FlightInsights } from "@/lib/types";
+import { isBusinessBookingClass } from "@/lib/booking-classes";
 
 // ─── Types ────────────────────────────────────────────────────────
 
@@ -560,7 +561,7 @@ function RevenueOpportunities({ insights, noShows, total }: { insights: FlightIn
 
     // Low load factor in business
     const businessCabinSummary = insights.revenueClassMix ? Object.entries(insights.revenueClassMix)
-      .filter(([cls]) => BUSINESS_CLASSES.has(cls.toUpperCase()))
+      .filter(([cls]) => isBusinessBookingClass(cls))
       .reduce((sum, [, count]) => sum + count, 0) : 0;
     if (businessCabinSummary > 0 && businessCabinSummary < 15 && insights.standbyUpgrade.upgradeTotal > 0) {
       ops.push({
@@ -611,5 +612,3 @@ function RevenueOpportunities({ insights, noShows, total }: { insights: FlightIn
     </Card>
   );
 }
-
-const BUSINESS_CLASSES = new Set(["J", "C", "D", "Z", "R", "F"]);

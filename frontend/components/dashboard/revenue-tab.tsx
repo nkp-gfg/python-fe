@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { EChart } from "@/components/ui/echarts";
 import { buildDonutChartOption } from "@/components/dashboard/echarts-option-builders";
 import type { FlightDashboard, FlightInsights } from "@/lib/types";
+import { isBusinessBookingClass } from "@/lib/booking-classes";
 
 // ─── Constants ────────────────────────────────────────────────────
 
@@ -29,8 +30,6 @@ const palette = [
   "oklch(0.70 0.08 30)",
   "oklch(0.80 0.06 210)",
 ];
-
-const J_CABIN_CLASSES = new Set(["J", "C", "D", "Z", "R", "F"]);
 
 // ─── Types ────────────────────────────────────────────────────────
 
@@ -61,7 +60,7 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
     let jCount = 0;
     let yCount = 0;
     for (const [cls, count] of Object.entries(classMix)) {
-      if (J_CABIN_CLASSES.has(cls)) jCount += count;
+      if (isBusinessBookingClass(cls)) jCount += count;
       else yCount += count;
     }
     const jPct = pct(jCount, totalMix);
@@ -76,8 +75,8 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
     const channels = sortedEntries(insights.bookingChannels.channels).slice(0, 8);
     const channelTotal = channels.reduce((s, [, v]) => s + v, 0);
 
-    const jClasses = sortedEntries(classMix).filter(([c]) => J_CABIN_CLASSES.has(c));
-    const yClasses = sortedEntries(classMix).filter(([c]) => !J_CABIN_CLASSES.has(c));
+    const jClasses = sortedEntries(classMix).filter(([c]) => isBusinessBookingClass(c));
+    const yClasses = sortedEntries(classMix).filter(([c]) => !isBusinessBookingClass(c));
 
     const companies = sortedEntries(insights.corporateTravel.companies).slice(0, 3);
     const companyTotal = Object.values(insights.corporateTravel.companies).reduce((s, v) => s + v, 0);
