@@ -1056,19 +1056,33 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
 
     # ── 27. Reservation recency ─────────────────────────────
     if reservation_doc:
-        from datetime import datetime
-        timestamps = []
+        from datetime import datetime, timezone
+
+        def _clock(value):
+            if not isinstance(value, str) or not value.strip():
+                return None
+            try:
+                return datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+            except ValueError:
+                return None
+
+        latest = None
+        latest_source = None
+        latest_key = None
         for rv in reservation_doc.get("reservations", []):
-            mod = rv.get("modifiedAt", "") or rv.get("createdAt", "")
-            if mod:
-                try:
-                    ts = datetime.fromisoformat(mod.replace("Z", "+00:00"))
-                    timestamps.append(ts.isoformat())
-                except (ValueError, TypeError):
-                    pass
-        timestamps.sort(reverse=True)
+            # Ingestion stores Sabre UpdateTimestamp/ModificationTimestamp on
+            # updatedAt; createdAt only stands in when no update was recorded.
+            ts, source = _clock(rv.get("updatedAt")), "updatedAt"
+            if ts is None:
+                ts, source = _clock(rv.get("createdAt")), "createdAt"
+            if ts is None:
+                continue
+            key = ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+            if latest_key is None or key > latest_key:
+                latest, latest_source, latest_key = ts, source, key
         insights["reservationRecency"] = {
-            "latestModification": timestamps[0] if timestamps else None,
+            "latestModification": latest.isoformat() if latest else None,
+            "latestModificationSource": latest_source,
             "totalReservations": len(reservation_doc.get("reservations", [])),
         }
     else:

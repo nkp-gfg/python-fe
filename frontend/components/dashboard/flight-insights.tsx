@@ -531,7 +531,11 @@ export function FlightInsightsPanel({ insights, totalPassengers, onOpenInfo }: F
             <SectionHeader icon={Clock} title="Reservation Recency" onInfo={() => onOpenInfo?.("reservationRecency")} />
             <div className="space-y-1">
               <KVPill label="Total Reservations" value={insights.reservationRecency.totalReservations} />
-              <KVPill label="Latest Modification" value={
+              <KVPill label={
+                insights.reservationRecency.latestModificationSource === "createdAt"
+                  ? "Latest Creation"
+                  : "Latest Modification"
+              } value={
                 insights.reservationRecency.latestModification
                   ? new Date(insights.reservationRecency.latestModification).toLocaleString()
                   : "—"
