@@ -139,6 +139,7 @@ def _analyze_passengers(passengers, gender_lookup=None):
             "boarded": _empty_state_bucket(),
         },
         "loyaltyCounts": {"FF": 0, "BLU": 0, "SLV": 0, "GLD": 0, "BLK": 0},
+        "loyaltyPassengers": 0,
         "nationalityCounts": {},
     }
     for p in passengers:
@@ -225,10 +226,15 @@ def _analyze_passengers(passengers, gender_lookup=None):
         if has_infant:
             detail["infants"] += 1
 
-        # Loyalty tier counts
+        # Loyalty tier counts. Codes overlap (FF is carried alongside the
+        # tier), so loyaltyPassengers is the per-passenger headcount.
+        is_loyalty = False
         for tier in ("FF", "BLU", "SLV", "GLD", "BLK"):
             if tier in edit_codes:
                 result["loyaltyCounts"][tier] += 1
+                is_loyalty = True
+        if is_loyalty:
+            result["loyaltyPassengers"] += 1
 
         # Nationality counts
         nat = p.get("nationality") or p.get("countryCode", "")

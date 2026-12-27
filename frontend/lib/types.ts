@@ -119,6 +119,8 @@ export interface PassengerAnalysis {
     boarded: StateBucket;
   };
   loyaltyCounts?: { FF: number; BLU: number; SLV: number; GLD: number; BLK: number };
+  /** Distinct passengers carrying any loyalty code; loyaltyCounts buckets overlap. */
+  loyaltyPassengers?: number;
   nationalityCounts?: Record<string, number>;
 }
 
