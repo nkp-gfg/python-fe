@@ -30,8 +30,6 @@ const palette = [
   "oklch(0.80 0.06 210)",
 ];
 
-const J_CABIN_CLASSES = new Set(["J", "C", "D", "Z", "R", "F"]);
-
 // ─── Types ────────────────────────────────────────────────────────
 
 type RevenueTabProps = {
@@ -56,14 +54,12 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
   const computed = useMemo(() => {
     if (!insights) return null;
 
-    const classMix = insights.revenueClassMix;
-    const totalMix = Object.values(classMix).reduce((s, v) => s + v, 0);
-    let jCount = 0;
-    let yCount = 0;
-    for (const [cls, count] of Object.entries(classMix)) {
-      if (J_CABIN_CLASSES.has(cls)) jCount += count;
-      else yCount += count;
-    }
+    const cabinMix = insights.revenueCabinMix;
+    const jClasses = sortedEntries(cabinMix.J);
+    const yClasses = sortedEntries(cabinMix.Y);
+    const jCount = jClasses.reduce((s, [, v]) => s + v, 0);
+    const yCount = yClasses.reduce((s, [, v]) => s + v, 0);
+    const totalMix = jCount + yCount;
     const jPct = pct(jCount, totalMix);
     const yPct = totalMix > 0 ? 100 - jPct : 0;
 
@@ -75,9 +71,6 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
 
     const channels = sortedEntries(insights.bookingChannels.channels).slice(0, 8);
     const channelTotal = channels.reduce((s, [, v]) => s + v, 0);
-
-    const jClasses = sortedEntries(classMix).filter(([c]) => J_CABIN_CLASSES.has(c));
-    const yClasses = sortedEntries(classMix).filter(([c]) => !J_CABIN_CLASSES.has(c));
 
     const companies = sortedEntries(insights.corporateTravel.companies).slice(0, 3);
     const companyTotal = Object.values(insights.corporateTravel.companies).reduce((s, v) => s + v, 0);

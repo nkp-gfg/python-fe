@@ -118,29 +118,16 @@ function toChartData(entries: Array<[string, number]>, limit = 8): ChartDatum[] 
   }));
 }
 
-const ECONOMY_CLASSES = new Set(["Y", "B", "H", "K", "W", "V", "S", "Q", "N", "O", "X", "G", "M", "L", "U", "T"]);
-const BUSINESS_CLASSES = new Set(["J", "C", "D", "Z", "R", "F"]);
-
-function classifyRevenueCabin(bookingClass: string): "Y" | "J" | null {
-  const normalized = bookingClass.trim().toUpperCase();
-  if (!normalized) return null;
-  if (BUSINESS_CLASSES.has(normalized)) return "J";
-  if (ECONOMY_CLASSES.has(normalized)) return "Y";
-  return null;
-}
-
-function buildCabinStackData(revenueClassMix: Record<string, number>): CabinStackDatum[] {
+function buildCabinStackData(revenueCabinMix: FlightInsights["revenueCabinMix"]): CabinStackDatum[] {
   const grouped: Record<"Y" | "J", CabinStackDatum> = {
     Y: { cabin: "Y", total: 0, segments: [] },
     J: { cabin: "J", total: 0, segments: [] },
   };
 
-  Object.entries(revenueClassMix)
-    .sort((a, b) => b[1] - a[1])
-    .forEach(([bookingClass, value], index) => {
-      const cabin = classifyRevenueCabin(bookingClass);
-      if (!cabin) return;
-
+  (["Y", "J"] as const)
+    .flatMap((cabin) => Object.entries(revenueCabinMix[cabin]).map(([bookingClass, value]) => ({ cabin, bookingClass, value })))
+    .sort((a, b) => b.value - a.value)
+    .forEach(({ cabin, bookingClass, value }, index) => {
       grouped[cabin].total += value;
       grouped[cabin].segments.push({
         bookingClass,
@@ -308,7 +295,7 @@ function CabinStackedBarsCard({
     value: segment.value,
     fill: segment.fill,
   })));
-  const option = useMemo(() => buildCabinStackedBarOption({ data, businessClasses: BUSINESS_CLASSES }), [data]);
+  const option = useMemo(() => buildCabinStackedBarOption({ data }), [data]);
 
   return (
     <PanelCard icon={icon} title={title} description={description} onInfo={onInfo}>
@@ -634,7 +621,7 @@ export function CommercialInsightsTab({ insights, totalPassengers, onOpenInfo }:
   const channelData = useMemo(() => toChartData(Object.entries(insights.bookingChannels.channels).sort((a, b) => b[1] - a[1]), 8), [insights.bookingChannels.channels]);
   const paymentData = useMemo(() => toChartData(Object.entries(insights.paymentMethods).sort((a, b) => b[1] - a[1]), 8), [insights.paymentMethods]);
   const classData = useMemo(() => toChartData(Object.entries(insights.revenueClassMix).sort((a, b) => b[1] - a[1]), 8).map((item) => ({ ...item, label: `Class ${item.label}`, shortLabel: `Class ${item.shortLabel}` })), [insights.revenueClassMix]);
-  const cabinStackData = useMemo(() => buildCabinStackData(insights.revenueClassMix), [insights.revenueClassMix]);
+  const cabinStackData = useMemo(() => buildCabinStackData(insights.revenueCabinMix), [insights.revenueCabinMix]);
   const leadTimeData = useMemo(() => {
     if (!insights.bookingLeadTime) return [];
     const distribution = insights.bookingLeadTime.distribution;
@@ -677,7 +664,7 @@ export function CommercialInsightsTab({ insights, totalPassengers, onOpenInfo }:
       <div className="grid gap-4 xl:grid-cols-3">
         <DonutChartCard icon={BarChart3} title="Booking Channels" description="How this departure was sold across source channels." data={channelData} centerLabel="Channels" onInfo={onOpenInfo ? () => onOpenInfo("bookingChannels") : undefined} />
         <RankedBarsCard icon={CreditCard} title="Payment Methods" description="Form-of-payment mix across reservations." data={paymentData} onInfo={onOpenInfo ? () => onOpenInfo("paymentMethods") : undefined} />
-        <CabinStackedBarsCard icon={Ticket} title="Revenue Class Mix" description="Fare buckets grouped into Y and J cabin bars. Current mapping treats C, Z, and R as J; Q, S, W, and G as Y." data={cabinStackData} onInfo={onOpenInfo ? () => onOpenInfo("revenueClassMix") : undefined} />
+        <CabinStackedBarsCard icon={Ticket} title="Revenue Class Mix" description="Fare buckets grouped into Y and J cabin bars by the cabin Sabre records on each passenger." data={cabinStackData} onInfo={onOpenInfo ? () => onOpenInfo("revenueClassMix") : undefined} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">

@@ -1396,6 +1396,8 @@ export interface FlightInsights {
   boardingRate: InsightsBoardingRate;
   changeVelocity: InsightsChangeVelocity;
   revenueClassMix: Record<string, number>;
+  /** Booking-class counts grouped by the cabin Sabre stores on each passenger. */
+  revenueCabinMix: { J: Record<string, number>; Y: Record<string, number> };
   ticketStatus: InsightsTicketStatus;
   flightInfo: InsightsFlightInfo | null;
   corporateTravel: InsightsCorporateTravel;
