@@ -54,6 +54,15 @@ def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _element_text(val):
+    """Return an element's text whether xmltodict gave a string or a dict."""
+    if isinstance(val, dict):
+        val = val.get("#text")
+    if val is None:
+        return ""
+    return str(val).strip()
+
+
 # ── Flight Status ──────────────────────────────────────────────────────────
 
 def _extract_flight_remarks(data):
@@ -947,6 +956,11 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                     "freeText": ri.get("FreeText", ""),
                 })
 
+            # GetPassengerData BoardingPassFlag (exact name match only):
+            # "*" = boarding pass issued, checked in, not boarded;
+            # "-" = boarding pass issued, checked in, boarded.
+            boarding_pass_flag = _element_text(seg.get("BoardingPassFlag"))
+
             itinerary.append({
                 "segmentId": seg.get("SegmentID", ""),
                 "airline": seg.get("Airline", ""),
@@ -964,6 +978,9 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 "aircraftType": seg.get("AircraftType", ""),
                 "cabin": seg.get("Cabin", ""),
                 "seat": seg.get("Seat", ""),
+                "boardingPassFlag": boarding_pass_flag,
+                "isCheckedIn": boarding_pass_flag in ("*", "-"),
+                "isBoarded": boarding_pass_flag == "-",
                 "passengerType": seg.get("PassengerType", ""),
                 "priority": seg.get("Priority", ""),
                 "bagCount": _safe_int(seg.get("BagCount")),
