@@ -632,7 +632,9 @@ function CorporateTravelInfo() {
         <h3 className="text-lg font-semibold">Corporate Travel</h3>
         <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
           Passengers with a corporate ID (<FieldBadge name="corpId" />) indicating they&apos;re traveling
-          under a corporate travel agreement. Grouped by company code.
+          under a corporate travel agreement. Grouped by company code. Sabre returns
+          <FieldBadge name="T" /> in this field when the passenger holds an electronic ticket, so that
+          value is not counted as a company.
         </p>
       </div>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
@@ -642,8 +644,8 @@ function CorporateTravelInfo() {
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <CodeBlock>{`for each passenger:
-  cid = passenger.corpId
-  if cid: corp_ids[cid] += 1
+  cid = passenger.corpId.strip()
+  if cid and cid.upper() != "T": corp_ids[cid] += 1
 corporatePct = sum(corp_ids) / total × 100`}</CodeBlock>
       </Section>
     </div>

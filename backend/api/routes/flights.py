@@ -48,6 +48,23 @@ def _strip_id(doc):
     return doc
 
 
+# GetPassengerListRS returns CorpID "T" when the passenger holds an electronic
+# ticket (blank otherwise). It flags ticketing, not a corporate account.
+_CORP_ID_ETICKET_MARKER = "T"
+
+
+def _corporate_account_id(value):
+    """Return the company identifier in a passenger corpId, or "" if none."""
+    if isinstance(value, dict):
+        value = value.get("#text")
+    if value is None:
+        return ""
+    cid = str(value).strip()
+    if cid.upper() == _CORP_ID_ETICKET_MARKER:
+        return ""
+    return cid
+
+
 def _empty_cabin_detail():
     return {"adults": 0, "children": 0, "infants": 0, "staff": 0}
 
@@ -973,7 +990,7 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     # ── 20. Corporate travel IDs ────────────────────────────
     corp_ids = {}
     for px in passengers:
-        cid = px.get("corpId", "")
+        cid = _corporate_account_id(px.get("corpId"))
         if cid:
             corp_ids[cid] = corp_ids.get(cid, 0) + 1
     insights["corporateTravel"] = {
