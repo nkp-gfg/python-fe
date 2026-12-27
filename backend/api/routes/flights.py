@@ -98,18 +98,39 @@ def _tree_badges_all(*items):
     return [{"type": key, "value": value} for key, value in items]
 
 
+def _gender_key(pnr, last_name, first_name):
+    return (
+        (pnr or "").strip(),
+        (last_name or "").strip().upper(),
+        (first_name or "").strip().upper(),
+    )
+
+
 def _build_gender_lookup(reservation_doc):
-    """Build a PNR+lastName → gender map from reservation DOCSEntry data."""
+    """Build a PNR+lastName+firstName → gender map from reservation DOCSEntry data.
+
+    Travelers on one booking often share a surname, so the first name is part
+    of the key. If two travelers still share the full key with different
+    genders, the key is left out rather than guessing one of them.
+    """
     lookup = {}
+    conflicting = set()
     if not reservation_doc:
         return lookup
     for res in reservation_doc.get("reservations", []):
         pnr = res.get("pnr", "")
         for pax in res.get("passengers", []):
             gender = pax.get("gender", "")
-            if gender and pnr:
-                key = (pnr, pax.get("lastName", "").upper())
-                lookup[key] = gender
+            if not gender or not pnr:
+                continue
+            key = _gender_key(pnr, pax.get("lastName"), pax.get("firstName"))
+            if not key[1] or not key[2] or key in conflicting:
+                continue
+            if key in lookup and lookup[key] != gender:
+                conflicting.add(key)
+                del lookup[key]
+                continue
+            lookup[key] = gender
     return lookup
 
 
@@ -156,9 +177,8 @@ def _analyze_passengers(passengers, gender_lookup=None):
         is_male = False
         is_female = False
         if gender_lookup:
-            pnr = p.get("pnr", "")
-            last_name = p.get("lastName", "").upper()
-            gender = gender_lookup.get((pnr, last_name), "")
+            gender = gender_lookup.get(
+                _gender_key(p.get("pnr"), p.get("lastName"), p.get("firstName")), "")
             is_male = gender == "M"
             is_female = gender in ("F", "FI")
 
