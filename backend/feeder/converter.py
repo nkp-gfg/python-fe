@@ -86,22 +86,49 @@ def _extract_flight_remarks(data):
     return remarks
 
 
+_CODESHARE_ELEMENTS = ("OperatingAirline", "Codeshare")
+
+
+def _element_texts(val):
+    texts = []
+    for item in _ensure_list(val):
+        if isinstance(item, dict):
+            item = item.get("#text", "")
+        if isinstance(item, str) and item.strip():
+            texts.append(item.strip())
+    return texts
+
+
 def _extract_codeshare_info(itin):
-    """Extract codeshare/partner info from FreeTextInfoList."""
+    """Extract partner carriers from dedicated operating-carrier/codeshare elements.
+
+    FreeTextInfoList is ordinary free text (seat counts, station closeout
+    remarks, ...) and must never be read as a partner carrier.
+    """
     info = []
-    fti_list = _ensure_list(
-        (itin.get("FreeTextInfoList") or {}).get("FreeTextInfo", [])
-    )
-    for fti in fti_list:
-        if isinstance(fti, dict):
-            text_line = fti.get("TextLine", {})
-            if isinstance(text_line, dict):
-                text = text_line.get("Text", "")
-                if isinstance(text, list) and len(text) >= 2:
-                    info.append(str(text[1]))
-                elif isinstance(text, str) and text:
-                    info.append(text)
+    for name in _CODESHARE_ELEMENTS:
+        for text in _element_texts(itin.get(name)):
+            if text not in info:
+                info.append(text)
     return info
+
+
+def published_codeshare_info(doc):
+    """Return codeshare partners for a stored flight_status document.
+
+    Re-derives the list from ``_raw`` so documents stored while free text was
+    still copied into ``codeshareInfo`` are not republished as partners.
+    """
+    raw = doc.get("_raw")
+    if isinstance(raw, dict):
+        itin = (_strip_ns(raw).get("ItineraryResponseList") or {}).get(
+            "ItineraryInfoResponse") or {}
+        return _extract_codeshare_info(itin) if isinstance(itin, dict) else []
+    free_text = {str(t).strip() for t in doc.get("freeTextRemarks") or []}
+    return [
+        c for c in _ensure_list(doc.get("codeshareInfo"))
+        if isinstance(c, str) and c.strip() and c.strip() not in free_text
+    ]
 
 
 def _extract_free_text_remarks(itin):
