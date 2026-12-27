@@ -474,7 +474,17 @@ export interface PassengerRecord {
   // Enriched from converter (passenger_list)
   checkInDate?: string;
   checkInTime?: string;
-  baggageRoutes?: { airline: string; flight: string; origin: string; destination: string; segmentStatus: string }[];
+  baggageRoutes?: {
+    airline: string;
+    flight: string;
+    origin: string;
+    destination: string;
+    segmentStatus: string;
+    petRestriction?: string;
+    shortCheckinReason?: string;
+    baggageRestrictionLimit?: string;
+    homePrintedBagTag?: string;
+  }[];
   vcrInUse?: boolean;
   vcrAirlineNumber?: string;
   vcrCouponNumber?: string;
@@ -609,8 +619,11 @@ export interface BaggageRoute {
   bookingClass: string;
   segmentStatus: string;
   lateCheckin: boolean;
-  homePrintedBagTag: string;
   bagEmbargo: boolean;
+  petRestriction: string;
+  shortCheckinReason: string;
+  baggageRestrictionLimit: string;
+  homePrintedBagTag: string;
 }
 
 export interface BagTagInfo {

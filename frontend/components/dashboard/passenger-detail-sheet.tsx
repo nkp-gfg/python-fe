@@ -253,6 +253,10 @@ function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
               <TableHead><SortHeader label="Date" field="departureDate" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Class" field="bookingClass" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
               <TableHead><SortHeader label="Status" field="segmentStatus" sortKey={sortKey} sortDir={sortDir} onToggle={toggle} /></TableHead>
+              <TableHead className="text-xs">Pet</TableHead>
+              <TableHead className="text-xs">Bag Limit</TableHead>
+              <TableHead className="text-xs">Short Check</TableHead>
+              <TableHead className="text-xs">Home-Printed Tag</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -263,6 +267,10 @@ function BaggageSection({ passenger }: { passenger: DetailedPassenger }) {
                 <TableCell className="text-xs">{r.departureDate}</TableCell>
                 <TableCell><Badge variant="outline" className="text-[10px]">{r.bookingClass}</Badge></TableCell>
                 <TableCell><Badge variant="secondary" className="text-[10px]">{r.segmentStatus}</Badge></TableCell>
+                <TableCell className="text-xs">{r.petRestriction || "—"}</TableCell>
+                <TableCell className="text-xs">{r.baggageRestrictionLimit || "—"}</TableCell>
+                <TableCell className="text-xs whitespace-normal">{r.shortCheckinReason || "—"}</TableCell>
+                <TableCell className="text-xs whitespace-normal">{r.homePrintedBagTag || "—"}</TableCell>
               </TableRow>
             ))}
           </TableBody>
