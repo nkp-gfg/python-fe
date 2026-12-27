@@ -85,9 +85,12 @@ export function RevenueTab({ dashboard }: RevenueTabProps) {
     const totalPax = dashboard.passengerSummary.totalPassengers;
 
     const loyaltyCounts = dashboard.analysis.loyaltyCounts;
-    const totalLoyalty = loyaltyCounts
-      ? Object.values(loyaltyCounts).reduce((s, v) => s + v, 0)
-      : 0;
+    // One passenger can carry several loyalty codes (FF plus a tier), so the
+    // buckets must not be summed. Without the server's distinct count, the
+    // largest bucket is the only figure that cannot exceed the real headcount.
+    const totalLoyalty =
+      dashboard.analysis.loyaltyPassengers ??
+      (loyaltyCounts ? Math.max(0, ...Object.values(loyaltyCounts)) : 0);
 
     const connecting = insights.connectionRisk.totalConnecting;
     const atRisk = insights.connectionRisk.atRiskCount;
