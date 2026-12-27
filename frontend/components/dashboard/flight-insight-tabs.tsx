@@ -27,6 +27,7 @@ import {
 } from "recharts";
 
 import type { FlightInsights } from "@/lib/types";
+import { isBusinessBookingClass, isEconomyBookingClass } from "@/lib/booking-classes";
 import type { InsightInfoKey } from "@/components/dashboard/insight-info-panel";
 import { buildCabinStackedBarOption, buildCheckInTimelineAreaOption, buildDonutChartOption, buildHorizontalBarOption, buildPassengerProgressFunnelOption, buildVerticalBarOption } from "@/components/dashboard/echarts-option-builders";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -64,7 +65,7 @@ type FunnelStageDatum = {
 };
 
 type CabinStackDatum = {
-  cabin: "Y" | "J";
+  cabin: "Y" | "J" | "Other";
   total: number;
   segments: Array<{ bookingClass: string; value: number; fill: string }>;
 };
@@ -118,28 +119,23 @@ function toChartData(entries: Array<[string, number]>, limit = 8): ChartDatum[] 
   }));
 }
 
-const ECONOMY_CLASSES = new Set(["Y", "B", "H", "K", "W", "V", "S", "Q", "N", "O", "X", "G", "M", "L", "U", "T"]);
-const BUSINESS_CLASSES = new Set(["J", "C", "D", "Z", "R", "F"]);
-
-function classifyRevenueCabin(bookingClass: string): "Y" | "J" | null {
-  const normalized = bookingClass.trim().toUpperCase();
-  if (!normalized) return null;
-  if (BUSINESS_CLASSES.has(normalized)) return "J";
-  if (ECONOMY_CLASSES.has(normalized)) return "Y";
-  return null;
+function classifyRevenueCabin(bookingClass: string): CabinStackDatum["cabin"] {
+  if (isBusinessBookingClass(bookingClass)) return "J";
+  if (isEconomyBookingClass(bookingClass)) return "Y";
+  return "Other";
 }
 
 function buildCabinStackData(revenueClassMix: Record<string, number>): CabinStackDatum[] {
-  const grouped: Record<"Y" | "J", CabinStackDatum> = {
+  const grouped: Record<CabinStackDatum["cabin"], CabinStackDatum> = {
     Y: { cabin: "Y", total: 0, segments: [] },
     J: { cabin: "J", total: 0, segments: [] },
+    Other: { cabin: "Other", total: 0, segments: [] },
   };
 
   Object.entries(revenueClassMix)
     .sort((a, b) => b[1] - a[1])
     .forEach(([bookingClass, value], index) => {
       const cabin = classifyRevenueCabin(bookingClass);
-      if (!cabin) return;
 
       grouped[cabin].total += value;
       grouped[cabin].segments.push({
@@ -149,7 +145,7 @@ function buildCabinStackData(revenueClassMix: Record<string, number>): CabinStac
       });
     });
 
-  return [grouped.Y, grouped.J];
+  return grouped.Other.segments.length > 0 ? [grouped.Y, grouped.J, grouped.Other] : [grouped.Y, grouped.J];
 }
 
 function SummaryCard({
@@ -308,7 +304,7 @@ function CabinStackedBarsCard({
     value: segment.value,
     fill: segment.fill,
   })));
-  const option = useMemo(() => buildCabinStackedBarOption({ data, businessClasses: BUSINESS_CLASSES }), [data]);
+  const option = useMemo(() => buildCabinStackedBarOption({ data }), [data]);
 
   return (
     <PanelCard icon={icon} title={title} description={description} onInfo={onInfo}>
@@ -677,7 +673,7 @@ export function CommercialInsightsTab({ insights, totalPassengers, onOpenInfo }:
       <div className="grid gap-4 xl:grid-cols-3">
         <DonutChartCard icon={BarChart3} title="Booking Channels" description="How this departure was sold across source channels." data={channelData} centerLabel="Channels" onInfo={onOpenInfo ? () => onOpenInfo("bookingChannels") : undefined} />
         <RankedBarsCard icon={CreditCard} title="Payment Methods" description="Form-of-payment mix across reservations." data={paymentData} onInfo={onOpenInfo ? () => onOpenInfo("paymentMethods") : undefined} />
-        <CabinStackedBarsCard icon={Ticket} title="Revenue Class Mix" description="Fare buckets grouped into Y and J cabin bars. Current mapping treats C, Z, and R as J; Q, S, W, and G as Y." data={cabinStackData} onInfo={onOpenInfo ? () => onOpenInfo("revenueClassMix") : undefined} />
+        <CabinStackedBarsCard icon={Ticket} title="Revenue Class Mix" description="Fare buckets grouped into Y and J cabin bars. J covers J, C, D, I, Z, R, and F; unmapped classes are shown under Other." data={cabinStackData} onInfo={onOpenInfo ? () => onOpenInfo("revenueClassMix") : undefined} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">

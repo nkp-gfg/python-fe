@@ -215,12 +215,13 @@ export function buildPassengerProgressFunnelOption({
 
 export function buildCabinStackedBarOption({
   data,
-  businessClasses,
 }: {
   data: CabinStackDatum[]
-  businessClasses: ReadonlySet<string>
 }): EChartsOption {
   const seriesOrder = Array.from(new Set(data.flatMap((item) => item.segments.map((segment) => segment.bookingClass))))
+  const cabinByClass = Object.fromEntries(
+    data.flatMap((item) => item.segments.map((segment) => [segment.bookingClass, item.cabin]))
+  )
   const chartData = data.map((item) => {
     const row: Record<string, string | number> = {
       cabin: item.cabin,
@@ -281,7 +282,7 @@ export function buildCabinStackedBarOption({
     series: seriesOrder.map((bookingClass) => ({
       name: bookingClass,
       type: "bar",
-      stack: businessClasses.has(bookingClass) ? "J" : "Y",
+      stack: cabinByClass[bookingClass],
       barWidth: 22,
       emphasis: { focus: "series" },
       itemStyle: { color: colorByClass[bookingClass], borderRadius: 6 },
