@@ -37,17 +37,35 @@ export default function ComparePage() {
   );
 }
 
+const MAX_COMPARE_FLIGHTS = 4;
+
+type SelectedFlight = { flightNumber: string; origin: string; date: string };
+
+function selectionKey(s: SelectedFlight): string {
+  return `${s.flightNumber}:${s.origin}:${s.date}`;
+}
+
+function parsePreselected(raw: string | null): SelectedFlight[] {
+  const result: SelectedFlight[] = [];
+  const seen = new Set<string>();
+  for (const part of (raw ?? "").split(",")) {
+    if (result.length >= MAX_COMPARE_FLIGHTS) break;
+    const [fn, origin, date] = part.trim().split(":");
+    if (!fn) continue;
+    const entry = { flightNumber: fn, origin: origin ?? "", date: date ?? "" };
+    const key = selectionKey(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(entry);
+  }
+  return result;
+}
+
 function ComparePageContent() {
   const searchParams = useSearchParams();
-  const preselected = searchParams.get("flights")?.split(",") ?? [];
 
-  const [selected, setSelected] = useState<
-    { flightNumber: string; origin: string; date: string }[]
-  >(
-    preselected.map((s) => {
-      const [fn, origin, date] = s.split(":");
-      return { flightNumber: fn, origin: origin ?? "", date: date ?? "" };
-    }),
+  const [selected, setSelected] = useState<SelectedFlight[]>(() =>
+    parsePreselected(searchParams.get("flights")),
   );
 
   // Fetch flight list for selector
@@ -85,34 +103,25 @@ function ComparePageContent() {
           flights={flights ?? []}
           selected={selected}
           onToggle={(f) => {
-            const key = `${f.flightNumber}:${f.origin}:${f.departureDate}`;
-            const exists = selected.find(
-              (s) =>
-                `${s.flightNumber}:${s.origin}:${s.date}` === key,
-            );
-            if (exists) {
-              setSelected(
-                selected.filter(
-                  (s) =>
-                    `${s.flightNumber}:${s.origin}:${s.date}` !== key,
-                ),
-              );
-            } else {
-              setSelected([
-                ...selected,
-                {
-                  flightNumber: f.flightNumber,
-                  origin: f.origin,
-                  date: f.departureDate,
-                },
-              ]);
-            }
+            const entry = {
+              flightNumber: f.flightNumber,
+              origin: f.origin,
+              date: f.departureDate,
+            };
+            const key = selectionKey(entry);
+            setSelected((current) => {
+              if (current.some((s) => selectionKey(s) === key)) {
+                return current.filter((s) => selectionKey(s) !== key);
+              }
+              if (current.length >= MAX_COMPARE_FLIGHTS) return current;
+              return [...current, entry];
+            });
           }}
         />
 
         {/* Comparison Grid */}
         {selected.length > 0 && (
-          <ComparisonGrid selected={selected} />
+          <ComparisonGrid selected={selected.slice(0, MAX_COMPARE_FLIGHTS)} />
         )}
 
         {selected.length === 0 && (
@@ -133,7 +142,7 @@ function FlightSelector({
   onToggle,
 }: {
   flights: FlightListItem[];
-  selected: { flightNumber: string; origin: string; date: string }[];
+  selected: SelectedFlight[];
   onToggle: (f: FlightListItem) => void;
 }) {
   const [open, setOpen] = useState(true);
@@ -151,7 +160,7 @@ function FlightSelector({
               Select Flights to Compare
             </span>
             <Badge variant="secondary" className="text-xs">
-              {selected.length} selected
+              {selected.length}/{MAX_COMPARE_FLIGHTS} selected
             </Badge>
           </div>
           <ChevronDown
@@ -168,11 +177,14 @@ function FlightSelector({
                   `${s.flightNumber}:${s.origin}:${s.date}` === key,
               );
               const onBoard = f.operationalSummary?.soulsOnBoard ?? 0;
+              const atLimit = !isSelected && selected.length >= MAX_COMPARE_FLIGHTS;
               return (
                 <button
                   key={key}
                   onClick={() => onToggle(f)}
-                  className={`flex items-center gap-3 rounded-lg border p-3 text-left transition-colors ${
+                  disabled={atLimit}
+                  title={atLimit ? `Compare up to ${MAX_COMPARE_FLIGHTS} flights at a time` : undefined}
+                  className={`flex items-center gap-3 rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                     isSelected
                       ? "border-amber-400/50 bg-amber-400/5"
                       : "border-border hover:border-muted-foreground/30"
@@ -225,8 +237,12 @@ function FlightSelector({
 function ComparisonGrid({
   selected,
 }: {
-  selected: { flightNumber: string; origin: string; date: string }[];
+  selected: SelectedFlight[];
 }) {
+  const currentSelection = selected.map(selectionKey).join(",");
+  const [confirmedSelection, setConfirmedSelection] = useState<string | null>(null);
+  const treesConfirmed = confirmedSelection === currentSelection;
+
   return (
     <div className="space-y-6">
       <div
@@ -252,16 +268,34 @@ function ComparisonGrid({
             Backend Tree Comparison
           </h2>
         </div>
-        <div className="space-y-4">
-          {selected.map((s) => (
-            <ComparisonTreePanel
-              key={`tree:${s.flightNumber}:${s.origin}:${s.date}`}
-              flightNumber={s.flightNumber}
-              origin={s.origin}
-              date={s.date}
-            />
-          ))}
-        </div>
+        {treesConfirmed ? (
+          <div className="space-y-4">
+            {selected.map((s) => (
+              <ComparisonTreePanel
+                key={`tree:${s.flightNumber}:${s.origin}:${s.date}`}
+                flightNumber={s.flightNumber}
+                origin={s.origin}
+                date={s.date}
+              />
+            ))}
+          </div>
+        ) : (
+          <Card>
+            <CardContent className="py-5 flex items-center justify-between gap-3">
+              <span className="text-sm text-muted-foreground">
+                Passenger trees for {selected.length} selected{" "}
+                {selected.length === 1 ? "flight" : "flights"} are not loaded yet.
+              </span>
+              <button
+                onClick={() => setConfirmedSelection(currentSelection)}
+                className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent transition-colors"
+              >
+                <Users className="h-3.5 w-3.5" />
+                Load passenger trees
+              </button>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </div>
   );
