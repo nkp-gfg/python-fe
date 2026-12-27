@@ -314,6 +314,7 @@ function ReservationCard({
                     <TableHead>Status</TableHead>
                     <TableHead>Qty</TableHead>
                     <TableHead>Group</TableHead>
+                    <TableHead>Amount</TableHead>
                     <TableHead>EMD</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -331,6 +332,7 @@ function ReservationCard({
                       </TableCell>
                       <TableCell className="text-xs">{anc.quantity}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">{anc.groupCode}{anc.subGroupCode ? `/${anc.subGroupCode}` : ""}</TableCell>
+                      <TableCell className="text-xs font-mono">{anc.price ? `${anc.price} ${anc.currency ?? ""}`.trim() : "—"}</TableCell>
                       <TableCell className="font-mono text-[10px]">{anc.emdNumber || "—"}</TableCell>
                     </TableRow>
                   ))}

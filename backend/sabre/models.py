@@ -176,6 +176,8 @@ class AncillaryServiceEntry(BaseModel):
     emdNumber: str = ""
     groupCode: str = ""
     subGroupCode: str = ""
+    price: str = ""
+    currency: str = ""
 
 
 class ReservationRecord(BaseModel):

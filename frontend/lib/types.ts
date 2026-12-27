@@ -902,6 +902,8 @@ export interface AncillaryService {
   emdNumber: string;
   groupCode: string;
   subGroupCode: string;
+  price?: string;
+  currency?: string;
 }
 
 export interface Reservation {
