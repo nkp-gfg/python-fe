@@ -523,8 +523,9 @@ function BoardingRateInfo() {
         <CodeBlock>{`boarded = count(isBoarded == true)
 checkedIn = count(isCheckedIn == true
                   AND isBoarded == false)
-notCheckedIn = total - checkedIn - boarded
-boardedPct = boarded / total × 100`}</CodeBlock>
+notCheckedIn = max(total - checkedIn - boarded, 0)
+boardedPct = boarded / total × 100
+checkedInPct = (checkedIn + boarded) / total × 100`}</CodeBlock>
       </Section>
     </div>
   );

@@ -913,14 +913,20 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
         sorted(meal_codes.items(), key=lambda x: -x[1]))
 
     # ── 15. Boarding rate vs schedule ───────────────────────
+    # Sabre keeps CheckInStatus true after boarding, so the stages must be
+    # counted as disjoint sets to avoid counting boarded passengers twice.
     boarded_total = sum(1 for px in passengers if px.get("isBoarded"))
-    checked_in_total = sum(1 for px in passengers if px.get("isCheckedIn"))
+    checked_in_not_boarded = sum(
+        1 for px in passengers
+        if px.get("isCheckedIn") and not px.get("isBoarded")
+    )
+    checked_in_or_boarded = boarded_total + checked_in_not_boarded
     insights["boardingRate"] = {
         "boarded": boarded_total,
-        "checkedIn": checked_in_total,
-        "notCheckedIn": total_pax - checked_in_total - boarded_total,
+        "checkedIn": checked_in_not_boarded,
+        "notCheckedIn": max(total_pax - checked_in_or_boarded, 0),
         "boardedPct": round(boarded_total / total_pax * 100, 1) if total_pax else 0,
-        "checkedInPct": round((checked_in_total + boarded_total) / total_pax * 100, 1) if total_pax else 0,
+        "checkedInPct": round(checked_in_or_boarded / total_pax * 100, 1) if total_pax else 0,
     }
 
     # ── 16. Change velocity ─────────────────────────────────
