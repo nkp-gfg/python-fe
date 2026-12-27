@@ -165,10 +165,13 @@ def _strip_ns_key(key):
 
 def _extract_passenger_info_list(raw):
     """Extract the PassengerInfo list from raw GetPassengerListRS dict."""
-    for k, v in (raw or {}).items():
+    if not isinstance(raw, dict):
+        return []
+    for k, v in raw.items():
         if _strip_ns_key(k) == "PassengerInfoList":
-            inner = v or {}
-            for k2, v2 in inner.items():
+            if not isinstance(v, dict):
+                return []
+            for k2, v2 in v.items():
                 if _strip_ns_key(k2) == "PassengerInfo":
                     if isinstance(v2, list):
                         return v2
@@ -178,14 +181,40 @@ def _extract_passenger_info_list(raw):
     return []
 
 
+def _ns_prefix(raw):
+    """Return the namespace prefix (e.g. 'v4:') used by element keys in raw."""
+    for k in raw:
+        if k.startswith(("@", "#")):
+            continue
+        m = _re.match(r'^([a-zA-Z0-9]+:)', k)
+        if m:
+            return m.group(1)
+    return ""
+
+
 def _set_passenger_info_list(raw, pax_list):
-    """Set the PassengerInfo list back into the raw dict."""
-    for k, v in (raw or {}).items():
-        if _strip_ns_key(k) == "PassengerInfoList":
-            for k2 in list((v or {}).keys()):
-                if _strip_ns_key(k2) == "PassengerInfo":
-                    v[k2] = pax_list
-                    return
+    """Set the PassengerInfo list on the raw dict.
+
+    A display with no passengers parses with PassengerInfoList absent or None,
+    so the container is created when missing. Returns False only when raw is
+    not a dict and the list could not be attached.
+    """
+    if not isinstance(raw, dict):
+        return False
+    list_key = next(
+        (k for k in raw if _strip_ns_key(k) == "PassengerInfoList"), None)
+    if list_key is None:
+        list_key = _ns_prefix(raw) + "PassengerInfoList"
+    container = raw.get(list_key)
+    if not isinstance(container, dict):
+        container = {}
+        raw[list_key] = container
+    info_key = next(
+        (k for k in container if _strip_ns_key(k) == "PassengerInfo"), None)
+    if info_key is None:
+        info_key = _ns_prefix(raw) + "PassengerInfo"
+    container[info_key] = pax_list
+    return True
 
 
 def _pax_dedup_key(p):
@@ -446,6 +475,9 @@ def run_feeder(flights, progress_callback=None):
             merged_raw = None
             merged_xml_parts = []
             merged_meta = None
+            merged_pax = []
+            merged_keys = set()
+            pax_added = False
             pax_call_statuses = []
 
             for label, codes in pax_calls:
@@ -461,23 +493,18 @@ def run_feeder(flights, progress_callback=None):
                         merged_raw = raw
                         merged_xml_parts.append(xml)
                         merged_meta = meta
+                        merged_pax = _extract_passenger_info_list(raw)
+                        merged_keys = {_pax_dedup_key(p) for p in merged_pax}
                     else:
-                        # Merge: append passengers from subsequent calls
+                        # Merge: append passengers from subsequent calls,
+                        # de-duplicated by PNR + LastName + PassengerID
                         merged_xml_parts.append(xml)
-                        subsequent_pax = _extract_passenger_info_list(raw)
-                        if subsequent_pax:
-                            base_pax_list = _extract_passenger_info_list(
-                                merged_raw)
-                            # De-duplicate by PNR + LastName + PassengerID
-                            existing_keys = set()
-                            for p in base_pax_list:
-                                existing_keys.add(_pax_dedup_key(p))
-                            for p in subsequent_pax:
-                                if _pax_dedup_key(p) not in existing_keys:
-                                    base_pax_list.append(p)
-                                    existing_keys.add(_pax_dedup_key(p))
-                            # Update the merged raw with combined list
-                            _set_passenger_info_list(merged_raw, base_pax_list)
+                        for p in _extract_passenger_info_list(raw):
+                            key = _pax_dedup_key(p)
+                            if key not in merged_keys:
+                                merged_pax.append(p)
+                                merged_keys.add(key)
+                                pax_added = True
 
                 except SabreError as e:
                     logger.warning("passenger_list_partial_fail",
@@ -486,7 +513,19 @@ def run_feeder(flights, progress_callback=None):
                     pax_call_statuses.append({"call": label, "status": "error",
                                               "error": str(e)})
 
-            if merged_raw is not None:
+            if (merged_raw is not None and pax_added
+                    and not _set_passenger_info_list(merged_raw, merged_pax)):
+                # Storing the base alone would drop the later displays'
+                # passengers and record them as removed.
+                logger.error("passenger_list_merge_failed",
+                             flight=f"{airline}{fn}")
+                flight_result["success"] = False
+                flight_result["apis"]["passengerList"] = {
+                    "status": "error",
+                    "error": "Could not merge passengers from later displays",
+                    "calls": pax_call_statuses,
+                }
+            elif merged_raw is not None:
                 try:
                     details = _process_api_call(
                         "PassengerList", "passenger_list", flight_info,

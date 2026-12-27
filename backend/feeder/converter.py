@@ -228,7 +228,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
     itin_info = data.get("ItineraryInfo", {})
     itin = itin_info.get("Itinerary", {})
     pax_list = _ensure_list(
-        data.get("PassengerInfoList", {}).get("PassengerInfo", [])
+        (data.get("PassengerInfoList") or {}).get("PassengerInfo", [])
     )
 
     # Cabin summary
