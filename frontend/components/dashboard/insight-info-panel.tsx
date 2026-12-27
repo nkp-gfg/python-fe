@@ -107,26 +107,31 @@ function ConnectingPassengersInfo() {
       <div>
         <h3 className="text-lg font-semibold">Connecting vs Local</h3>
         <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-          Separates passengers into <strong>connecting (thru)</strong> passengers who are transiting through this airport,
+          Separates passengers into <strong>connecting</strong> passengers who arrive on or continue to another flight,
           and <strong>local (O&amp;D)</strong> passengers whose journey starts or ends here.
         </p>
       </div>
       <Section title="What It Shows" icon={<Info className="h-4 w-4 text-blue-500" />}>
-        <p>Connecting passengers have <FieldBadge name="isThru = true" /> — they boarded at a prior station and are
-          continuing through this flight. Local passengers have <FieldBadge name="isThru = false" /> or no thru flag.</p>
+        <p>A passenger is connecting when their reservation segment for this flight has
+          <FieldBadge name="inboundConnection" /> or <FieldBadge name="outboundConnection" />, or their manifest
+          edit codes include <FieldBadge name="OB" /> or <FieldBadge name="IB" />. The <FieldBadge name="isThru" /> flag
+          only marks check-in on an earlier leg and is not used here.</p>
         <p className="text-muted-foreground text-xs mt-1">
           High connecting percentages indicate hub traffic. These passengers may have tighter connection windows
           and require priority boarding attention.
         </p>
       </Section>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
-        <KV label="Collection"><FieldBadge name="passenger_list" /></KV>
-        <KV label="Field"><FieldBadge name="passengers[].isThru" /></KV>
-        <KV label="Sabre Source">GetPassengerListRS → PassengerInfo → ThruSegmentIndicator</KV>
+        <KV label="Collections"><FieldBadge name="passenger_list" />, <FieldBadge name="reservations" /></KV>
+        <KV label="Fields"><FieldBadge name="passengers[].editCodes" />, <FieldBadge name="reservations[].segments[].inboundConnection" />, <FieldBadge name="reservations[].segments[].outboundConnection" /></KV>
+        <KV label="Sabre Source">GetPassengerListRS → EditCodeList; Trip_SearchRS → Segment → Air</KV>
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
-        <CodeBlock>{`for each passenger in passengers[]:
-  if passenger.isThru == true:
+        <CodeBlock>{`connectedPnrs = PNRs whose segment for this flight
+                has inbound/outboundConnection
+for each passenger in passengers[]:
+  if "OB" or "IB" in editCodes
+     or passenger.pnr in connectedPnrs:
       connecting += 1
   else:
       local += 1
@@ -699,23 +704,23 @@ function ConnectionRiskInfo() {
       <div>
         <h3 className="text-lg font-semibold">Connection Risk</h3>
         <p className="text-sm text-muted-foreground mt-1 leading-relaxed">
-          Identifies connecting (thru) passengers who have <strong>not yet checked in</strong> and
+          Identifies connecting passengers who have <strong>not yet checked in</strong> and
           <strong> not yet boarded</strong>. These are at risk of missing their connection.
         </p>
       </div>
       <Section title="What It Shows" icon={<Info className="h-4 w-4 text-blue-500" />}>
-        <p>A passenger is &ldquo;at risk&rdquo; when <FieldBadge name="isThru = true" /> AND
+        <p>A passenger is &ldquo;at risk&rdquo; when they are connecting (same test as Connecting vs Local) AND
           <FieldBadge name="isCheckedIn = false" /> AND <FieldBadge name="isBoarded = false" />.
           The risk percentage is at-risk / total connecting × 100.</p>
       </Section>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
-        <KV label="Collection"><FieldBadge name="passenger_list" /></KV>
-        <KV label="Fields"><FieldBadge name="isThru" />, <FieldBadge name="isCheckedIn" />, <FieldBadge name="isBoarded" /></KV>
+        <KV label="Collections"><FieldBadge name="passenger_list" />, <FieldBadge name="reservations" /></KV>
+        <KV label="Fields"><FieldBadge name="editCodes" />, <FieldBadge name="inbound/outboundConnection" />, <FieldBadge name="isCheckedIn" />, <FieldBadge name="isBoarded" /></KV>
       </Section>
       <Section title="Calculation" icon={<Calculator className="h-4 w-4 text-emerald-500" />}>
         <CodeBlock>{`at_risk = 0
-for each passenger:
-  if isThru AND NOT isCheckedIn
+for each connecting passenger:
+  if NOT isCheckedIn
      AND NOT isBoarded:
       at_risk += 1
 riskPct = at_risk / totalConnecting × 100`}</CodeBlock>

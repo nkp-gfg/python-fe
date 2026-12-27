@@ -680,19 +680,75 @@ def _derive_flight_phase(fs, analysis):
     }
 
 
+_CONNECTION_EDIT_CODES = {"OB", "IB"}
+
+
+def _normalize_flight_number(value):
+    return str(value or "").strip().lstrip("0")
+
+
+def _segment_is_flight(segment, airline, flight_number, origin):
+    """True when a reservation segment is the manifest's flight from this origin."""
+    if origin and (segment.get("departureAirport") or "").strip().upper() != origin:
+        return False
+    wanted = _normalize_flight_number(flight_number)
+    if not wanted:
+        return False
+    if _normalize_flight_number(segment.get("flightNumber")) == wanted:
+        carrier = (segment.get("marketingAirline") or "").strip().upper()
+        if not airline or not carrier or carrier == airline:
+            return True
+    if _normalize_flight_number(segment.get("operatingFlightNumber")) == wanted:
+        carrier = (segment.get("operatingAirline") or "").strip().upper()
+        if not airline or carrier == airline:
+            return True
+    return False
+
+
+def _connecting_pnrs(reservation_doc, pl):
+    """PNRs whose reservation segment for this flight is an inbound or outbound connection.
+
+    Sabre's ThruIndicator (isThru) only says the traveler already checked in on an
+    earlier leg, so it cannot tell whether the booking connects on this flight.
+    """
+    pnrs = set()
+    if not reservation_doc:
+        return pnrs
+    pl = pl or {}
+    airline = (pl.get("airline") or reservation_doc.get("airline") or "").strip().upper()
+    flight_number = pl.get("flightNumber") or reservation_doc.get("flightNumber")
+    origin = (pl.get("origin") or reservation_doc.get("origin") or "").strip().upper()
+    for rv in reservation_doc.get("reservations") or []:
+        pnr = (rv.get("pnr") or "").strip().upper()
+        if not pnr:
+            continue
+        for seg in rv.get("segments") or []:
+            if (seg.get("outboundConnection") or seg.get("inboundConnection")) and \
+                    _segment_is_flight(seg, airline, flight_number, origin):
+                pnrs.add(pnr)
+                break
+    return pnrs
+
+
+def _is_connecting_passenger(px, connecting_pnrs):
+    if _CONNECTION_EDIT_CODES.intersection(px.get("editCodes") or []):
+        return True
+    pnr = (px.get("pnr") or "").strip().upper()
+    return bool(pnr) and pnr in connecting_pnrs
+
+
 def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summary):
     """Compute 28 analytics insights from available data sources."""
     insights = {}
     total_pax = len(passengers)
 
     # ── 1. Connecting vs Local passengers ───────────────────
-    connecting = 0
-    local = 0
-    for px in passengers:
-        if px.get("isThru"):
-            connecting += 1
-        else:
-            local += 1
+    connecting_pnrs = _connecting_pnrs(reservation_doc, pl)
+    connecting_pax = [
+        px for px in passengers if _is_connecting_passenger(px, connecting_pnrs)
+    ]
+    connecting = len(connecting_pax)
+    local = total_pax - connecting
     insights["connectingPassengers"] = {
         "connecting": connecting,
         "local": local,
@@ -1007,8 +1063,8 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     # Passengers with 1-segment are direct; multi-segment with short layovers
     # could be at-risk. Simple heuristic: connecting pax without check-in.
     at_risk = 0
-    for px in passengers:
-        if px.get("isThru") and not px.get("isCheckedIn") and not px.get("isBoarded"):
+    for px in connecting_pax:
+        if not px.get("isCheckedIn") and not px.get("isBoarded"):
             at_risk += 1
     insights["connectionRisk"] = {
         "atRiskCount": at_risk,
