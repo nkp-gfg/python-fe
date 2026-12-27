@@ -237,6 +237,10 @@ class SabreClient:
         """
         if display_codes is None:
             display_codes = templates.DISPLAY_CODES_BOOKED
+        if display_codes in templates.PRIORITY_LIST_DISPLAY_CODES:
+            sort_sequence = ""
+        else:
+            sort_sequence = templates.PASSENGER_LIST_SORT_BY_NAME
         body = templates.PASSENGER_LIST.format(
             **self._common_vars(),
             airline=airline,
@@ -244,6 +248,7 @@ class SabreClient:
             departure_date=departure_date,
             origin=origin,
             display_codes=display_codes,
+            sort_sequence=sort_sequence,
         )
         xml_text, http_status, duration_ms, request_xml = self._post(
             "GetPassengerListRQ", body)

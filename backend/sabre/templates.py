@@ -135,8 +135,7 @@ PASSENGER_LIST = """<?xml version="1.0" encoding="UTF-8"?>
             <v4:DisplayCodeRequest>
                 <v4:DisplayCodes condition="OR">
 {display_codes}
-                </v4:DisplayCodes>
-                <v4:SortSequence>Name</v4:SortSequence>
+                </v4:DisplayCodes>{sort_sequence}
             </v4:DisplayCodeRequest>
         </v4:GetPassengerListRQ>
     </soapenv:Body>
@@ -155,8 +154,23 @@ DISPLAY_CODES_NOSHOW_OFL = (
     '                    <v4:DisplayCode>NS</v4:DisplayCode>\n'
     '                    <v4:DisplayCode>OFL</v4:DisplayCode>'
 )
-DISPLAY_CODES_ALL = (
+DISPLAY_CODES_AIR_EXTRAS = (
     '                    <v4:DisplayCode>AE</v4:DisplayCode>'
+)
+# P (unaccommodated) and PALL (all) priority-list passengers cannot be combined
+# with any other display code, and the request must not carry SortSequence.
+DISPLAY_CODES_PRIORITY_UNACCOMMODATED = (
+    '                    <v4:DisplayCode>P</v4:DisplayCode>'
+)
+DISPLAY_CODES_PRIORITY_ALL = (
+    '                    <v4:DisplayCode>PALL</v4:DisplayCode>'
+)
+PRIORITY_LIST_DISPLAY_CODES = (
+    DISPLAY_CODES_PRIORITY_UNACCOMMODATED,
+    DISPLAY_CODES_PRIORITY_ALL,
+)
+PASSENGER_LIST_SORT_BY_NAME = (
+    '\n                <v4:SortSequence>Name</v4:SortSequence>'
 )
 
 RESERVATION = """<?xml version="1.0" encoding="UTF-8"?>

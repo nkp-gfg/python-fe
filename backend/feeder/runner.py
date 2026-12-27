@@ -179,13 +179,38 @@ def _extract_passenger_info_list(raw):
 
 
 def _set_passenger_info_list(raw, pax_list):
-    """Set the PassengerInfo list back into the raw dict."""
-    for k, v in (raw or {}).items():
+    """Set the PassengerInfo list back into the raw dict.
+
+    Creates PassengerInfoList/PassengerInfo when the base response had no
+    passengers, so passengers from later calls are not dropped.
+    """
+    for k, v in raw.items():
         if _strip_ns_key(k) == "PassengerInfoList":
-            for k2 in list((v or {}).keys()):
+            if not isinstance(v, dict):
+                v = {}
+                raw[k] = v
+            for k2 in list(v.keys()):
                 if _strip_ns_key(k2) == "PassengerInfo":
                     v[k2] = pax_list
                     return
+            v["PassengerInfo"] = pax_list
+            return
+    raw["PassengerInfoList"] = {"PassengerInfo": pax_list}
+
+
+def _fill_missing_passenger_fields(existing, incoming):
+    """Copy fields the existing passenger record lacks from another response.
+
+    Priority-list displays carry fields (PriorityCode, UpgradeCode, CorpID,
+    SeniorityDate, ...) that other display codes may omit for the same passenger.
+    """
+    if not isinstance(existing, dict) or not isinstance(incoming, dict):
+        return
+    for key, value in incoming.items():
+        if value in (None, "", [], {}):
+            continue
+        if existing.get(key) in (None, "", [], {}):
+            existing[key] = value
 
 
 def _pax_dedup_key(p):
@@ -434,14 +459,20 @@ def run_feeder(flights, progress_callback=None):
                     "error": str(e),
                 }
 
-            # 2. Passenger List — 4 sequential calls with different display codes
-            #    SEQ 3: RV,XRV (Booked)  SEQ 4: BP,BT (Checked-in/Boarded)
-            #    SEQ 5: NS,OFL (No-show/Offloaded)  SEQ 6: AE (catch-all)
+            # 2. Passenger List — sequential calls with different display codes
+            #    RV,XRV (Booked)  BP,BT (Checked-in/Boarded)
+            #    NS,OFL (No-show/Offloaded)  AE (Air extras)
+            #    P (Unaccommodated priority list)  PALL (Entire priority list)
+            #    P and PALL cannot be combined with other codes, so each is
+            #    its own call; their passengers feed the standby/upgrade queues.
             pax_calls = [
                 ("Booked",      templates.DISPLAY_CODES_BOOKED),
                 ("CheckedIn",   templates.DISPLAY_CODES_CHECKEDIN),
                 ("NoShowOFL",   templates.DISPLAY_CODES_NOSHOW_OFL),
-                ("AllEdit",     templates.DISPLAY_CODES_ALL),
+                ("AirExtras",   templates.DISPLAY_CODES_AIR_EXTRAS),
+                ("PriorityUnaccommodated",
+                 templates.DISPLAY_CODES_PRIORITY_UNACCOMMODATED),
+                ("PriorityAll", templates.DISPLAY_CODES_PRIORITY_ALL),
             ]
             merged_raw = None
             merged_xml_parts = []
@@ -469,13 +500,21 @@ def run_feeder(flights, progress_callback=None):
                             base_pax_list = _extract_passenger_info_list(
                                 merged_raw)
                             # De-duplicate by PNR + LastName + PassengerID
-                            existing_keys = set()
+                            existing_by_key = {}
                             for p in base_pax_list:
-                                existing_keys.add(_pax_dedup_key(p))
+                                existing_by_key.setdefault(
+                                    _pax_dedup_key(p), p)
+                            is_priority_call = (
+                                codes in templates.PRIORITY_LIST_DISPLAY_CODES)
                             for p in subsequent_pax:
-                                if _pax_dedup_key(p) not in existing_keys:
+                                key = _pax_dedup_key(p)
+                                existing = existing_by_key.get(key)
+                                if existing is None:
                                     base_pax_list.append(p)
-                                    existing_keys.add(_pax_dedup_key(p))
+                                    existing_by_key[key] = p
+                                elif is_priority_call:
+                                    _fill_missing_passenger_fields(
+                                        existing, p)
                             # Update the merged raw with combined list
                             _set_passenger_info_list(merged_raw, base_pax_list)
 
@@ -515,7 +554,7 @@ def run_feeder(flights, progress_callback=None):
                 flight_result["success"] = False
                 flight_result["apis"]["passengerList"] = {
                     "status": "error",
-                    "error": "All 4 passenger list calls failed",
+                    "error": f"All {len(pax_calls)} passenger list calls failed",
                     "calls": pax_call_statuses,
                 }
 

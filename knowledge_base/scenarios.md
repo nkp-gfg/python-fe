@@ -76,17 +76,22 @@ This document catalogs operational scenarios and edge cases handled by the Falco
 
 **Trigger:** Ingestion pipeline requires comprehensive manifest covering all passenger states.
 
-**Four Sequential API Calls** (runner.py):
-1. **Booked (RV, XRV):** Passengers with Booked status (reserved but not checked in)
-2. **CheckedIn (BP, BT):** Checked-in and boarded passengers
+**Six Sequential API Calls** (runner.py):
+1. **Booked (RV, XRV):** Revenue and non-revenue passengers
+2. **CheckedIn (BP, BT):** Passengers with a boarding pass or checked bags
 3. **NoShowOFL (NS, OFL):** No-show and offloaded passengers
-4. **AllEdit (AE):** Catch-all for any edit codes not in above categories
+4. **AirExtras (AE):** Passengers with air extras
+5. **PriorityUnaccommodated (P):** Unaccommodated priority-list passengers
+6. **PriorityAll (PALL):** Every priority-list passenger
+
+P and PALL cannot be combined with other display codes and do not support `SortSequence`, so each is sent as its own request without it.
 
 **Merge Logic:**
 - First successful call becomes base
 - Subsequent calls append new passengers via de-duplication key: `PNRLocator | LastName | PassengerID`
 - No passengers duplicated across multiple responses
-- If all four calls fail: entire passenger list ingestion marked as error
+- For passengers already in the manifest, P/PALL responses fill in fields the earlier record lacks (e.g. `PriorityCode`, `UpgradeCode`, `SeniorityDate`)
+- If all calls fail: entire passenger list ingestion marked as error
 
 **Partial Failure Handling:**
 - If Call 1 succeeds, Call 2 fails, Call 3 succeeds: merge includes calls 1+3
