@@ -433,6 +433,14 @@ def run_feeder(flights, progress_callback=None):
                     "status": "error",
                     "error": str(e),
                 }
+            except Exception as e:
+                logger.exception("flight_status_convert_failed",
+                                 flight=f"{airline}{fn}", error=str(e))
+                flight_result["success"] = False
+                flight_result["apis"]["flightStatus"] = {
+                    "status": "error",
+                    "error": str(e),
+                }
 
             # 2. Passenger List — 4 sequential calls with different display codes
             #    SEQ 3: RV,XRV (Booked)  SEQ 4: BP,BT (Checked-in/Boarded)
