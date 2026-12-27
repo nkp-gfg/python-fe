@@ -1334,6 +1334,7 @@ export interface InsightsBoardingPasses {
 
 export interface InsightsReservationRecency {
   latestModification: string | null;
+  latestModificationSource: "updatedAt" | "createdAt" | null;
   totalReservations: number;
 }
 

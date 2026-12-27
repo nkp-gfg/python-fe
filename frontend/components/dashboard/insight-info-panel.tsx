@@ -814,8 +814,8 @@ function ReservationRecencyInfo() {
       </div>
       <Section title="Data Source" icon={<Database className="h-4 w-4 text-amber-500" />}>
         <KV label="Collection"><FieldBadge name="reservations" /></KV>
-        <KV label="Fields"><FieldBadge name="reservations[].modifiedAt" /> or <FieldBadge name="reservations[].createdAt" /></KV>
-        <KV label="Sabre Source">Trip_SearchRS → Reservation → CreatedDateTime / ModifiedDateTime</KV>
+        <KV label="Fields"><FieldBadge name="reservations[].updatedAt" />, or <FieldBadge name="reservations[].createdAt" /> when no update is recorded</KV>
+        <KV label="Sabre Source">Trip_SearchRS → BookingDetails → UpdateTimestamp (or ModificationTimestamp) / CreationTimestamp</KV>
       </Section>
     </div>
   );
