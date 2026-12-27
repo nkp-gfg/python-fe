@@ -183,7 +183,9 @@ Output of `convert_schedule()` from `VerifyFlightDetailsLLSRQ`.
 | `DISPLAY_CODES_BOOKED` | `RV`, `XRV` | Booked passengers |
 | `DISPLAY_CODES_CHECKEDIN` | `BP`, `BT` | Checked-in with boarding pass |
 | `DISPLAY_CODES_NOSHOW_OFL` | `NS`, `OFL` | No-shows and offloaded |
-| `DISPLAY_CODES_ALL` | `AE` | All edit codes (enrichment) |
+| `DISPLAY_CODES_AIR_EXTRAS` | `AE` | Passengers with air extras |
+| `DISPLAY_CODES_PRIORITY_UNACCOMMODATED` | `P` | Unaccommodated priority-list passengers (own call, no SortSequence) |
+| `DISPLAY_CODES_PRIORITY_ALL` | `PALL` | All priority-list passengers (own call, no SortSequence) |
 
 ## Edit Codes (Passenger DNA)
 
