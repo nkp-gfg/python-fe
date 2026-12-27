@@ -376,10 +376,21 @@ def rule_informal_cabin_move(passengers, changes):
     return alerts
 
 
+def _is_staff(p):
+    """
+    Employee per GetPassengerList: PassengerType 'E' or a company seniority
+    date. CorpID 'T' only marks an electronic ticket and says nothing about
+    employment.
+    """
+    pax_type = (p.get("passengerType") or "").strip().upper()
+    seniority = (p.get("seniorityDate") or "").strip()
+    return pax_type == "E" or bool(seniority)
+
+
 def rule_staff_in_premium_no_upgrade(passengers, changes):
     """
-    Staff passengers (corpId='T') seated in J/F cabin without an
-    UPGRADE_CONFIRMED or CABIN_CHANGE upgrade event.
+    Staff passengers (passengerType 'E' or a seniorityDate) seated in J/F
+    cabin without an UPGRADE_CONFIRMED or CABIN_CHANGE upgrade event.
     """
     alerts = []
     upgraded_pnrs = set()
@@ -396,7 +407,7 @@ def rule_staff_in_premium_no_upgrade(passengers, changes):
 
     for p in passengers:
         pnr = p.get("pnr", "")
-        if (p.get("corpId") == "T"
+        if (_is_staff(p)
                 and p.get("cabin") in ("J", "F")
                 and pnr not in upgraded_pnrs):
             alerts.append(_alert(
@@ -408,7 +419,8 @@ def rule_staff_in_premium_no_upgrade(passengers, changes):
                 details={
                     "cabin": p.get("cabin"),
                     "bookingClass": p.get("bookingClass"),
-                    "corpId": p.get("corpId"),
+                    "passengerType": p.get("passengerType"),
+                    "seniorityDate": p.get("seniorityDate"),
                 },
             ))
     return alerts
