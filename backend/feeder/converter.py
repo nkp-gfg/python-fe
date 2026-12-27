@@ -400,6 +400,46 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
 
 # ── Reservations ───────────────────────────────────────────────────────────
 
+def _xml_text(val):
+    """Return the text of an xmltodict value (plain string or dict with #text)."""
+    if isinstance(val, dict):
+        val = val.get("#text", "")
+    if val is None:
+        return ""
+    return str(val)
+
+
+def _ancillary_segment_emd(anc):
+    """EMD document number lives on the ancillary's Segment element(s)."""
+    for seg in _ensure_list(anc.get("Segment")):
+        if isinstance(seg, dict):
+            emd = _xml_text(seg.get("EMDNumber")).strip()
+            if emd:
+                return emd
+    return ""
+
+
+def _convert_ancillary_service(anc):
+    """Map one AncillaryServices.PNRB element into a reservation ancillary row."""
+    ttl_price = anc.get("TTLPrice")
+    if not isinstance(ttl_price, dict):
+        ttl_price = {}
+    status = _xml_text(anc.get("StatusCode")).strip() or _xml_text(
+        anc.get("ActionCode")).strip()
+    number_of_items = anc.get("NumberOfItems")
+    quantity = 1 if number_of_items in (None, "") else _safe_int(number_of_items, 1)
+    return {
+        "code": _xml_text(anc.get("CommercialName") or anc.get("Code")),
+        "status": status,
+        "quantity": quantity,
+        "emdNumber": _ancillary_segment_emd(anc),
+        "groupCode": _xml_text(anc.get("GroupCode")),
+        "subGroupCode": _xml_text(anc.get("SubGroupCode")),
+        "price": _xml_text(ttl_price.get("Price")),
+        "currency": _xml_text(ttl_price.get("Currency")),
+    }
+
+
 def convert_reservations(raw_data, airline, flight_number, departure_airport, departure_date):
     """Convert Trip_SearchRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -642,21 +682,17 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
             elif isinstance(rm, str):
                 remarks.append({"type": "", "text": rm})
 
-        # Ancillary services
-        raw_ancillaries = _ensure_list(
-            (pax_res.get("AncillaryServices") or {}).get("AncillaryService", [])
-        )
+        # Ancillary services (PNR builder places AncillaryServices on each Passenger)
         ancillary_services = []
-        for anc in raw_ancillaries:
-            if isinstance(anc, dict):
-                ancillary_services.append({
-                    "code": anc.get("CommercialName", anc.get("Code", "")),
-                    "status": anc.get("StatusCode", anc.get("ActionCode", "")),
-                    "quantity": _safe_int(anc.get("Quantity", 1)),
-                    "emdNumber": anc.get("EMDNumber", ""),
-                    "groupCode": anc.get("GroupCode", ""),
-                    "subGroupCode": anc.get("SubGroupCode", ""),
-                })
+        for px in raw_passengers:
+            if not isinstance(px, dict):
+                continue
+            anc_wrapper = px.get("AncillaryServices")
+            if not isinstance(anc_wrapper, dict):
+                continue
+            for anc in _ensure_list(anc_wrapper.get("AncillaryService", [])):
+                if isinstance(anc, dict) and anc:
+                    ancillary_services.append(_convert_ancillary_service(anc))
 
         # Received from (last agent who modified PNR)
         received_from = ""
