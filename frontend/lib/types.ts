@@ -611,6 +611,7 @@ export interface BaggageRoute {
   lateCheckin: boolean;
   homePrintedBagTag: string;
   bagEmbargo: boolean;
+  bagEmbargoCode: number | null;
 }
 
 export interface BagTagInfo {
