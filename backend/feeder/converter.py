@@ -37,6 +37,27 @@ def _safe_int(val, default=0):
         return default
 
 
+def _parse_bag_embargo(val):
+    """Return (embargoed, code) for a Sabre BagEmbargo value.
+
+    Sabre types BagEmbargo as xsd:short: zero is clear and any other code is
+    an embargo. A present value that is not a number or "false" is treated as
+    embargoed so an unexpected encoding never reports a bag as clear.
+    """
+    if isinstance(val, dict):
+        val = val.get("#text")
+    if val is None:
+        return False, None
+    text = str(val).strip()
+    if not text:
+        return False, None
+    try:
+        code = int(text)
+    except ValueError:
+        return text.lower() != "false", None
+    return code != 0, code
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -867,6 +888,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
         for br in _ensure_list(
             (pax.get("BaggageRouteList") or {}).get("BaggageRoute", [])
         ):
+            bag_embargo, bag_embargo_code = _parse_bag_embargo(
+                br.get("BagEmbargo"))
             baggage_routes.append({
                 "segmentId": br.get("SegmentID", ""),
                 "airline": br.get("Airline", ""),
@@ -883,7 +906,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 "segmentStatus": br.get("SegmentStatus", ""),
                 "lateCheckin": br.get("LateCheckin", "false") == "true",
                 "homePrintedBagTag": br.get("HomePrintedBagTag", ""),
-                "bagEmbargo": br.get("BagEmbargo", "false") == "true",
+                "bagEmbargo": bag_embargo,
+                "bagEmbargoCode": bag_embargo_code,
             })
 
         # Passenger itinerary segments
