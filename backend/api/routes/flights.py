@@ -9,6 +9,7 @@ from pymongo.errors import PyMongoError
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
+from backend.feeder.converter import ensure_upgrade_codes, is_upgrade_request
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["flights"])
@@ -1149,7 +1150,7 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
             standby_count += 1
             cab = px.get("cabin", "?")
             standby_cabins[cab] = standby_cabins.get(cab, 0) + 1
-        if px.get("priorityCode") == "UPG":
+        if is_upgrade_request(px):
             upgrade_count_q += 1
     insights["standbyUpgrade"] = {
         "standbyTotal": standby_count,
@@ -1946,8 +1947,11 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
 
     def fetch_passenger_list():
         if snapshot_sequence:
-            return get_snapshot_data_as_of(db, flight_number, "passenger_list", snapshot_sequence, origin, date)
+            doc = get_snapshot_data_as_of(db, flight_number, "passenger_list", snapshot_sequence, origin, date)
+            return ensure_upgrade_codes(doc) if doc else doc
         doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
+        if doc:
+            ensure_upgrade_codes(doc)
         return _strip_id(doc)
 
     def fetch_reservations():
