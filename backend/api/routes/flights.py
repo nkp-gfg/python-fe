@@ -1145,6 +1145,8 @@ def _build_insights(passengers, reservation_doc, schedule_doc, pl, change_summar
     upgrade_count_q = 0
     standby_cabins = {}
     for px in passengers:
+        if px.get("isCheckedIn") or px.get("isBoarded"):
+            continue
         if px.get("isStandby"):
             standby_count += 1
             cab = px.get("cabin", "?")
