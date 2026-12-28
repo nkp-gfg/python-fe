@@ -632,8 +632,11 @@ export interface AeDetail {
   statusCode: string;
   usedEMD: string;
   quantity: number;
+  quantityUsed: number;
   price: string;
   currency: string;
+  emdTicketNumber: string;
+  emdCoupon: string;
 }
 
 export interface RequiredInfo {
