@@ -19,8 +19,15 @@ def _strip_id(doc):
     return doc
 
 
-def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_sequence=None):
-    """Build PNR+lastName → {nationality, specialMeal, wheelchairCode, ffTier...} lookup from reservations."""
+def _build_nationality_lookup(db, flight_number, date, origin, snapshot_sequence=None):
+    """Build PNR+lastName → {nationality, specialMeal, wheelchairCode, ffTier...} lookup from reservations.
+
+    Reservations are matched to the manifest's departure airport (and date when
+    known); attributes from another sector's reservations are never copied.
+    """
+    lookup = {}
+    if not origin:
+        return lookup
     if snapshot_sequence:
         res_doc = get_snapshot_data_as_of(
             db,
@@ -31,12 +38,16 @@ def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_seq
             departure_date=date,
         )
     else:
-        res_query = {"flightNumber": flight_number}
+        res_query = {"flightNumber": flight_number, "departureAirport": origin}
         if date:
             res_query["departureDate"] = date
         res_doc = db["reservations"].find_one(
             res_query, sort=[("fetchedAt", -1)])
-    lookup = {}
+    if res_doc and (
+        res_doc.get("departureAirport") != origin
+        or (date and res_doc.get("departureDate") != date)
+    ):
+        res_doc = None
     if res_doc:
         for rv in res_doc.get("reservations", []):
             pnr = rv.get("pnr", "")
@@ -105,8 +116,8 @@ def get_passengers(
     nat_lookup = _build_nationality_lookup(
         db,
         flight_number,
-        date,
-        origin=origin,
+        doc.get("departureDate") or date,
+        doc.get("origin") or origin,
         snapshot_sequence=snapshot_sequence,
     )
     passengers = doc.get("passengers", [])
