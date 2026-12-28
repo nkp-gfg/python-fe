@@ -40,7 +40,7 @@ def find_missing_pnrs(date: str) -> dict:
             "_id": "$_id",
             "paxPnrs": {"$addToSet": "$paxDoc.passengers.pnr"},
         }},
-        # Lookup reservations for same flight
+        # Lookup the newest reservations snapshot for the same sector
         {"$lookup": {
             "from": "reservations",
             "let": {
@@ -52,6 +52,7 @@ def find_missing_pnrs(date: str) -> dict:
                     "$expr": {
                         "$and": [
                             {"$eq": ["$flightNumber", "$$fn"]},
+                            {"$eq": ["$departureAirport", "$$orig"]},
                             {"$eq": ["$departureDate", date]},
                         ]
                     }
