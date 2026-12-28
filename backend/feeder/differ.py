@@ -238,6 +238,13 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
                 field="isCheckedIn",
                 old_value=False, new_value=True,
             ))
+        elif b.get("isCheckedIn") and not a.get("isCheckedIn"):
+            changes.append(_make_change(
+                flight_info, "CHECK_IN_REVERSED", before_id, after_id,
+                passenger=a,
+                field="isCheckedIn",
+                old_value=True, new_value=False,
+            ))
 
         # Boarding
         if not b.get("isBoarded") and a.get("isBoarded"):
@@ -246,6 +253,13 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
                 passenger=a,
                 field="isBoarded",
                 old_value=False, new_value=True,
+            ))
+        elif b.get("isBoarded") and not a.get("isBoarded"):
+            changes.append(_make_change(
+                flight_info, "OFFLOADED", before_id, after_id,
+                passenger=a,
+                field="isBoarded",
+                old_value=True, new_value=False,
             ))
 
         # Cabin change (upgrade/downgrade)

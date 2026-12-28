@@ -442,7 +442,9 @@ def _categorize_event(change_type: str) -> str:
         "PASSENGER_ADDED": "booking",
         "PASSENGER_REMOVED": "booking",
         "CHECKED_IN": "checkin",
+        "CHECK_IN_REVERSED": "checkin",
         "BOARDED": "boarding",
+        "OFFLOADED": "boarding",
         "CABIN_CHANGE": "upgrade",
         "CLASS_CHANGE": "upgrade",
         "UPGRADE_CONFIRMED": "upgrade",
@@ -476,7 +478,9 @@ def _describe_event(change: dict) -> str:
         "PASSENGER_ADDED": "Passenger added to manifest",
         "PASSENGER_REMOVED": "Passenger removed from manifest",
         "CHECKED_IN": "Passenger checked in",
+        "CHECK_IN_REVERSED": "Passenger check-in reversed",
         "BOARDED": "Passenger boarded aircraft",
+        "OFFLOADED": "Passenger offloaded from aircraft",
     }
 
     if change_type in descriptions:
@@ -665,7 +669,8 @@ def get_flight_timeline(
     events.sort(key=lambda e: e["timestamp"] or "")
 
     # Calculate summary stats
-    stats = _calculate_flight_stats(changes)
+    latest_pax = _find_latest_snapshot(db, flight_number, origin, date, "passenger_list")
+    stats = _calculate_flight_stats(changes, latest_pax)
 
     return {
         "flightNumber": flight_number,
@@ -677,12 +682,17 @@ def get_flight_timeline(
     }
 
 
-def _calculate_flight_stats(changes: list) -> dict:
-    """Calculate summary statistics from changes."""
+def _calculate_flight_stats(changes: list, passenger_snapshot: dict = None) -> dict:
+    """Calculate summary statistics from changes.
+
+    checkedIn/boarded are current counts from the latest passenger manifest,
+    not totals of historical events, so they drop after a reversal.
+    """
+    metrics = _passenger_metrics((passenger_snapshot or {}).get("data") or {})
     stats = {
         "totalChanges": len(changes),
-        "checkedIn": 0,
-        "boarded": 0,
+        "checkedIn": metrics["checkedIn"],
+        "boarded": metrics["boarded"],
         "upgrades": 0,
         "seatChanges": 0,
         "statusChanges": 0,
@@ -690,11 +700,7 @@ def _calculate_flight_stats(changes: list) -> dict:
 
     for c in changes:
         ct = c.get("changeType", "")
-        if ct == "CHECKED_IN":
-            stats["checkedIn"] += 1
-        elif ct == "BOARDED":
-            stats["boarded"] += 1
-        elif ct in ("CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"):
+        if ct in ("CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"):
             stats["upgrades"] += 1
         elif ct == "SEAT_CHANGE":
             stats["seatChanges"] += 1
@@ -734,8 +740,8 @@ def get_activity_feed(
         category_list = [c.strip() for c in categories.split(",")]
         # Map categories to change types
         category_map = {
-            "boarding": ["BOARDED"],
-            "checkin": ["CHECKED_IN"],
+            "boarding": ["BOARDED", "OFFLOADED"],
+            "checkin": ["CHECKED_IN", "CHECK_IN_REVERSED"],
             "upgrade": ["CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"],
             "flight": ["STATUS_CHANGE", "GATE_CHANGE", "TERMINAL_CHANGE"],
             "standby": ["PRIORITY_CHANGE"],
@@ -793,43 +799,75 @@ def get_boarding_progress(
     if date:
         query["departureDate"] = date
 
-    # Get check-in and boarding events
-    checkin_query = {**query, "changeType": "CHECKED_IN"}
-    boarding_query = {**query, "changeType": "BOARDED"}
+    progress_events = list(db["changes"].find({
+        **query,
+        "changeType": {"$in": [
+            "CHECKED_IN", "CHECK_IN_REVERSED", "BOARDED", "OFFLOADED",
+            "PASSENGER_REMOVED",
+        ]},
+    }).sort([("detectedAt", 1), ("_id", 1)]))
 
-    checkins = list(db["changes"].find(checkin_query).sort("detectedAt", 1))
-    boardings = list(db["changes"].find(boarding_query).sort("detectedAt", 1))
-
-    # Get total passenger count from latest snapshot
+    # Current counts come from the latest manifest flags; the event series is
+    # history only and must be able to go down.
     snapshot = db["snapshots"].find_one(
         {**query, "snapshotType": "passenger_list"},
         sort=[("sequenceNumber", -1)]
     )
+    metrics = _passenger_metrics((snapshot or {}).get("data") or {})
+    total_passengers = metrics["totalPassengers"]
+    current_checked_in = metrics["checkedIn"]
+    current_boarded = metrics["boarded"]
 
-    total_passengers = 0
-    if snapshot:
-        total_passengers = snapshot.get("data", {}).get("totalPassengers", 0)
-
-    # Build time series
+    checked_in_keys = set()
+    boarded_keys = set()
     checkin_series = []
-    cumulative = 0
-    for c in checkins:
-        cumulative += 1
-        checkin_series.append({
-            "timestamp": c.get("detectedAt"),
-            "count": cumulative,
-            "passenger": c.get("passenger"),
-        })
-
     boarding_series = []
-    cumulative = 0
-    for b in boardings:
-        cumulative += 1
-        boarding_series.append({
-            "timestamp": b.get("detectedAt"),
-            "count": cumulative,
-            "passenger": b.get("passenger"),
-        })
+
+    def _record(series, members, key, add, event):
+        before = len(members)
+        if add:
+            members.add(key)
+        else:
+            members.discard(key)
+        if len(members) != before:
+            series.append({
+                "timestamp": event.get("detectedAt"),
+                "count": len(members),
+                "eventType": event.get("changeType"),
+                "passenger": event.get("passenger"),
+            })
+
+    for event in progress_events:
+        ct = event.get("changeType")
+        pax = event.get("passenger") or {}
+        key = (pax.get("pnr", ""), pax.get("lastName", ""), pax.get("firstName", ""))
+        if ct == "CHECKED_IN":
+            _record(checkin_series, checked_in_keys, key, True, event)
+        elif ct == "CHECK_IN_REVERSED":
+            _record(checkin_series, checked_in_keys, key, False, event)
+        elif ct == "BOARDED":
+            _record(boarding_series, boarded_keys, key, True, event)
+        elif ct == "OFFLOADED":
+            _record(boarding_series, boarded_keys, key, False, event)
+        elif ct == "PASSENGER_REMOVED":
+            _record(checkin_series, checked_in_keys, key, False, event)
+            _record(boarding_series, boarded_keys, key, False, event)
+
+    # Event history can be incomplete (e.g. changes stored before reversals
+    # were recorded), so the series always ends at the manifest count.
+    reconcile_ts = (snapshot or {}).get("capturedAt")
+    for series, current in (
+        (checkin_series, current_checked_in),
+        (boarding_series, current_boarded),
+    ):
+        last = series[-1]["count"] if series else 0
+        if last != current:
+            series.append({
+                "timestamp": reconcile_ts,
+                "count": current,
+                "eventType": "MANIFEST",
+                "passenger": None,
+            })
 
     # Get flight status transitions
     status_changes = list(db["changes"].find(
@@ -850,15 +888,15 @@ def get_boarding_progress(
         "departureDate": date,
         "totalPassengers": total_passengers,
         "checkinProgress": {
-            "current": len(checkins),
+            "current": current_checked_in,
             "total": total_passengers,
-            "percentage": round(len(checkins) / total_passengers * 100, 1) if total_passengers else 0,
+            "percentage": round(current_checked_in / total_passengers * 100, 1) if total_passengers else 0,
             "series": checkin_series,
         },
         "boardingProgress": {
-            "current": len(boardings),
+            "current": current_boarded,
             "total": total_passengers,
-            "percentage": round(len(boardings) / total_passengers * 100, 1) if total_passengers else 0,
+            "percentage": round(current_boarded / total_passengers * 100, 1) if total_passengers else 0,
             "series": boarding_series,
         },
         "milestones": milestones,
