@@ -36,11 +36,25 @@ def get_flight_audit(
     # Fetch latest passenger_list
     pax_doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
 
-    # Fetch latest reservations
-    res_query = {"flightNumber": flight_number}
-    if date:
-        res_query["departureDate"] = date
-    res_doc = db["reservations"].find_one(res_query, sort=[("fetchedAt", -1)])
+    # Reservations and changes must belong to the same sector and operating
+    # day as the manifest that was read, not merely the same flight number.
+    res_doc = None
+    if pax_doc:
+        sector_origin = pax_doc.get("origin")
+        sector_date = pax_doc.get("departureDate")
+        res_doc = db["reservations"].find_one(
+            {
+                "flightNumber": flight_number,
+                "departureAirport": sector_origin,
+                "departureDate": sector_date,
+            },
+            sort=[("fetchedAt", -1)],
+        )
+        query = {
+            "flightNumber": flight_number,
+            "origin": sector_origin,
+            "departureDate": sector_date,
+        }
 
     # Fetch all changes for this flight
     changes_cursor = db["changes"].find(
