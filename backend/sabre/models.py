@@ -178,6 +178,17 @@ class AncillaryServiceEntry(BaseModel):
     subGroupCode: str = ""
 
 
+class ReservationTravelerGroup(BaseModel):
+    """Corporate, BlockedSpaceGroup, or ZGroup block on a reservation."""
+
+    groupType: str = ""
+    name: str = ""
+    id: str = ""
+    nameId: str = ""
+    numInGroup: int | None = None
+    numberOfSeatsRemaining: int | None = None
+
+
 class ReservationRecord(BaseModel):
     """Single PNR/reservation."""
 
@@ -186,6 +197,8 @@ class ReservationRecord(BaseModel):
     numberOfInfants: int = 0
     createdAt: str = ""
     updatedAt: str = ""
+    travelerGroups: list[ReservationTravelerGroup] = Field(
+        default_factory=lambda: [])
     passengers: list[ReservationPassenger] = Field(default_factory=lambda: [])
     segments: list[ReservationSegment] = Field(default_factory=lambda: [])
     tickets: list[dict[str, str]] = Field(default_factory=lambda: [])

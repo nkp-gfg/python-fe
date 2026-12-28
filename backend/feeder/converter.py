@@ -400,6 +400,49 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
 
 # ── Reservations ───────────────────────────────────────────────────────────
 
+# Passengers.PNRB group blocks (PNRBuilderTypes_1.19.0.xsd), in schema order.
+_TRAVELER_GROUP_TYPES = ("Corporate", "BlockedSpaceGroup", "ZGroup")
+
+
+def _element_text(val):
+    if isinstance(val, dict):
+        val = val.get("#text")
+    if val is None:
+        return ""
+    return str(val).strip()
+
+
+def _optional_int(val):
+    """Int value of an optional element; None when absent so 0 stays a real count."""
+    text = _element_text(val)
+    if not text:
+        return None
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
+
+def _convert_traveler_groups(passengers_block):
+    """Extract Corporate / BlockedSpaceGroup / ZGroup blocks from Passengers."""
+    if not isinstance(passengers_block, dict):
+        return []
+    groups = []
+    for group_type in _TRAVELER_GROUP_TYPES:
+        for grp in _ensure_list(passengers_block.get(group_type)):
+            if not isinstance(grp, dict):
+                grp = {"Name": grp}
+            groups.append({
+                "groupType": group_type,
+                "name": _element_text(grp.get("Name")),
+                "id": _element_text(grp.get("@id")),
+                "nameId": _element_text(grp.get("@nameId")),
+                "numInGroup": _optional_int(grp.get("NumInGroup")),
+                "numberOfSeatsRemaining": _optional_int(grp.get("NumberOfSeatsRemaining")),
+            })
+    return groups
+
+
 def convert_reservations(raw_data, airline, flight_number, departure_airport, departure_date):
     """Convert Trip_SearchRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -419,10 +462,12 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
         booking = inner.get("BookingDetails", {})
         pax_res = inner.get("PassengerReservation", {})
 
-        # Passengers
-        raw_passengers = _ensure_list(
-            (pax_res.get("Passengers") or {}).get("Passenger", [])
-        )
+        # Passengers — group blocks sit beside the named Passenger elements
+        passengers_block = pax_res.get("Passengers") or {}
+        if not isinstance(passengers_block, dict):
+            passengers_block = {}
+        traveler_groups = _convert_traveler_groups(passengers_block)
+        raw_passengers = _ensure_list(passengers_block.get("Passenger", []))
         passengers = []
         for px in raw_passengers:
             # Extract APIS DOCSEntry for gender/DOB/nationality
@@ -722,6 +767,7 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
             "flightsRangeEnd": flights_range_end,
             "pointOfSale": point_of_sale,
             "formOfPayment": form_of_payment,
+            "travelerGroups": traveler_groups,
             "passengers": passengers,
             "segments": segments,
             "tickets": tickets,

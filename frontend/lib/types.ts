@@ -904,12 +904,22 @@ export interface AncillaryService {
   subGroupCode: string;
 }
 
+export interface ReservationTravelerGroup {
+  groupType: "Corporate" | "BlockedSpaceGroup" | "ZGroup" | string;
+  name: string;
+  id: string;
+  nameId: string;
+  numInGroup: number | null;
+  numberOfSeatsRemaining: number | null;
+}
+
 export interface Reservation {
   pnr: string;
   numberInParty: number;
   numberOfInfants: number;
   createdAt: string;
   updatedAt: string;
+  travelerGroups?: ReservationTravelerGroup[];
   passengers: ReservationPassenger[];
   segments: ReservationSegment[];
   tickets: { ticketNumber: string; eTicket: string }[];
