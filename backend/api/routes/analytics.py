@@ -254,21 +254,32 @@ def _run_network_analytics(date_from: str, date_to: str,
         {"$unwind": "$reservations"},
         {"$unwind": "$reservations.passengers"},
         {"$match": {"reservations.passengers.frequentFlyerNumber": {"$ne": ""}}},
-        {"$group": {"_id": "$reservations.passengers.ffTierLevel", "count": {"$sum": 1}}},
-        {"$sort": {"count": -1}},
+        {"$group": {
+            "_id": {
+                "level": "$reservations.passengers.ffTierLevel",
+                "shortText": "$reservations.passengers.ffTierName",
+            },
+            "count": {"$sum": 1},
+        }},
     ]
     loyalty_result = list(db.reservations.aggregate(
         loyalty_pipeline, allowDiskUse=True))
-    loyalty_distribution = []
-    tier_labels = {"1": "Gold", "2": "Silver",
-                   "4": "Bronze", "8": "Blue", "": "Unknown"}
+    # Sabre's TierLevelNumber is not tied to one commercial tier name (the
+    # same level can carry different ShortText values), so label each group
+    # from the stored ShortText and fall back to the raw level, never a guess.
+    loyalty_counts: dict[tuple[str, str], int] = {}
     for item in loyalty_result:
-        tier = str(item["_id"]) if item["_id"] else ""
-        loyalty_distribution.append({
-            "tier": tier,
-            "tierName": tier_labels.get(tier, f"Tier {tier}"),
-            "count": item["count"],
-        })
+        level = item["_id"].get("level")
+        short_text = item["_id"].get("shortText")
+        tier = str(level) if level else ""
+        tier_name = str(short_text) if short_text else tier
+        key = (tier, tier_name)
+        loyalty_counts[key] = loyalty_counts.get(key, 0) + item["count"]
+    loyalty_distribution = [
+        {"tier": tier, "tierName": tier_name, "count": count}
+        for (tier, tier_name), count in sorted(
+            loyalty_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    ]
 
     # ── 7. Special Meals Distribution ────────────────────────────────────
     meals_pipeline = [
