@@ -1089,13 +1089,76 @@ def merge_trip_reports(mlx_doc, mlc_doc, airline, flight_number, departure_date,
 
 # ── Schedule (VerifyFlightDetailsRS) ───────────────────────────────────────
 
-def convert_schedule(raw_data, airline, flight_number, departure_date):
+class ScheduleSelectionError(ValueError):
+    """VerifyFlightDetailsRS cannot be tied to exactly one itinerary."""
+
+
+def _convert_schedule_segment(seg):
+    origin_loc = seg.get("OriginLocation") or {}
+    dest_loc = seg.get("DestinationLocation") or {}
+    equip = seg.get("Equipment") or {}
+    marketing = seg.get("MarketingAirline") or {}
+    meal = seg.get("Meal", {})
+    return {
+        "departureDateTime": seg.get("@DepartureDateTime", ""),
+        "arrivalDateTime": seg.get("@ArrivalDateTime", ""),
+        "origin": origin_loc.get("@LocationCode", ""),
+        "originTerminal": origin_loc.get("@Terminal", ""),
+        "destination": dest_loc.get("@LocationCode", ""),
+        "destinationTerminal": dest_loc.get("@Terminal", ""),
+        "aircraftType": equip.get("@AirEquipType", ""),
+        "marketingAirline": marketing.get("@Code", ""),
+        "flightNumber": marketing.get("@FlightNumber", ""),
+        "airMilesFlown": _safe_int(seg.get("@AirMilesFlown")),
+        "elapsedTime": seg.get("@ElapsedTime", ""),
+        "accumulatedElapsedTime": seg.get("@AccumulatedElapsedTime", ""),
+        "mealCode": meal.get("@Code", "") if isinstance(meal, dict) else "",
+    }
+
+
+def _select_schedule_option(itineraries, origin):
+    """Pick the single (option, segments) pair that belongs to this flight.
+
+    Sabre may return several city pairs for one flight number and date.
+    Without an origin there is no way to tell them apart, so more than one
+    option is refused rather than guessed.
+    """
+    if not itineraries:
+        return {}, []
+    if origin:
+        matches = [
+            (opt, segs) for opt, segs in itineraries
+            if segs and segs[0]["origin"].upper() == origin
+        ]
+        if not matches:
+            found = sorted({segs[0]["origin"] for _, segs in itineraries if segs})
+            raise ScheduleSelectionError(
+                f"No published itinerary departs {origin} "
+                f"(Sabre returned origins: {', '.join(found) or 'none'})")
+        if len(matches) > 1:
+            raise ScheduleSelectionError(
+                f"Sabre returned {len(matches)} itineraries departing {origin}; "
+                "cannot choose one")
+        return matches[0]
+    if len(itineraries) > 1:
+        found = sorted({segs[0]["origin"] for _, segs in itineraries if segs})
+        raise ScheduleSelectionError(
+            f"Sabre returned {len(itineraries)} itineraries "
+            f"(origins: {', '.join(found) or 'unknown'}); origin is required")
+    return itineraries[0]
+
+
+def convert_schedule(raw_data, airline, flight_number, departure_date, origin=""):
     """
     Convert VerifyFlightDetailsRS into a normalized schedule document
     for the flight_schedules collection.
 
     Returns a flat document with published timetable data:
     departure/arrival times, aircraft, duration, route, terminals, time zones.
+
+    ``origin`` binds the document to the itinerary departing that airport.
+    Raises ScheduleSelectionError when the response cannot be tied to
+    exactly one itinerary.
     """
     data = _strip_ns(raw_data)
 
@@ -1123,44 +1186,33 @@ def convert_schedule(raw_data, airline, flight_number, departure_date):
             "_raw": raw_data,
         }
 
-    # Extract segments from OriginDestinationOptions
-    options = data.get("OriginDestinationOptions", {})
-    od_option = options.get("OriginDestinationOption", {})
-    if isinstance(od_option, list):
-        od_option = od_option[0] if od_option else {}
+    options = data.get("OriginDestinationOptions") or {}
+    itineraries = []
+    for opt in _ensure_list(options.get("OriginDestinationOption")):
+        if not isinstance(opt, dict):
+            continue
+        segs = [
+            _convert_schedule_segment(seg)
+            for seg in _ensure_list(opt.get("FlightSegment"))
+            if isinstance(seg, dict)
+        ]
+        itineraries.append((opt, segs))
+
+    od_option, segments = _select_schedule_option(
+        itineraries, (origin or "").strip().upper())
 
     origin_tz = od_option.get("@OriginTimeZone", "")
     dest_tz = od_option.get("@DestinationTimeZone", "")
 
-    raw_segments = _ensure_list(od_option.get("FlightSegment", []))
-    segments = []
-    for seg in raw_segments:
-        dep_dt = seg.get("@DepartureDateTime", "")
-        arr_dt = seg.get("@ArrivalDateTime", "")
-        origin_loc = seg.get("OriginLocation", {})
-        dest_loc = seg.get("DestinationLocation", {})
-        equip = seg.get("Equipment", {})
-        marketing = seg.get("MarketingAirline", {})
-        meal = seg.get("Meal", {})
-
-        segments.append({
-            "departureDateTime": dep_dt,
-            "arrivalDateTime": arr_dt,
-            "origin": origin_loc.get("@LocationCode", ""),
-            "originTerminal": origin_loc.get("@Terminal", ""),
-            "destination": dest_loc.get("@LocationCode", ""),
-            "destinationTerminal": dest_loc.get("@Terminal", ""),
-            "aircraftType": equip.get("@AirEquipType", ""),
-            "marketingAirline": marketing.get("@Code", ""),
-            "flightNumber": marketing.get("@FlightNumber", ""),
-            "airMilesFlown": _safe_int(seg.get("@AirMilesFlown")),
-            "elapsedTime": seg.get("@ElapsedTime", ""),
-            "accumulatedElapsedTime": seg.get("@AccumulatedElapsedTime", ""),
-            "mealCode": meal.get("@Code", "") if isinstance(meal, dict) else "",
-        })
-
-    # Build the top-level summary from the first segment
+    # Departure fields come from the first leg, arrival fields from the last.
     first = segments[0] if segments else {}
+    last = segments[-1] if segments else {}
+    if len(segments) > 1:
+        elapsed = last.get("accumulatedElapsedTime") or ""
+        miles = sum(seg.get("airMilesFlown", 0) for seg in segments)
+    else:
+        elapsed = first.get("elapsedTime", "")
+        miles = first.get("airMilesFlown", 0)
     doc = {
         "airline": airline,
         "flightNumber": flight_number,
@@ -1168,16 +1220,15 @@ def convert_schedule(raw_data, airline, flight_number, departure_date):
         "fetchedAt": _now_iso(),
         "success": True,
         "error": None,
-        # Top-level summary (from first/only segment)
         "origin": first.get("origin", ""),
-        "destination": first.get("destination", ""),
+        "destination": last.get("destination", ""),
         "scheduledDeparture": first.get("departureDateTime", ""),
-        "scheduledArrival": first.get("arrivalDateTime", ""),
+        "scheduledArrival": last.get("arrivalDateTime", ""),
         "aircraftType": first.get("aircraftType", ""),
-        "elapsedTime": first.get("elapsedTime", ""),
-        "airMilesFlown": first.get("airMilesFlown", 0),
+        "elapsedTime": elapsed,
+        "airMilesFlown": miles,
         "originTerminal": first.get("originTerminal", ""),
-        "destinationTerminal": first.get("destinationTerminal", ""),
+        "destinationTerminal": last.get("destinationTerminal", ""),
         "originTimeZone": origin_tz,
         "destinationTimeZone": dest_tz,
         "mealCode": first.get("mealCode", ""),

@@ -1001,6 +1001,7 @@ export interface ScheduleLookupRequest {
   airline?: string;
   flightNumber: string;
   departureDate: string;
+  origin?: string;
 }
 
 // --- Passenger Timeline Types ---
