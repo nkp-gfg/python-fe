@@ -609,6 +609,7 @@ export interface BaggageRoute {
   bookingClass: string;
   segmentStatus: string;
   lateCheckin: boolean;
+  lateCheckinCode: string;
   homePrintedBagTag: string;
   bagEmbargo: boolean;
 }
