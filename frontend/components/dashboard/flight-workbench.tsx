@@ -292,6 +292,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
       origin: flight.origin,
       departureDate: flight.departureDate,
       departureDateTime: toIsoDateTime(flight.schedule?.scheduledDeparture, flight.departureDate),
+      flightSequenceNumber: flight.flightSequenceNumber ?? undefined,
     });
   }
 

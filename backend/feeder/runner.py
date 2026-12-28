@@ -211,16 +211,31 @@ def _pax_dedup_key(p):
 def _lookup_flight_sequence_number(flight_number, origin, departure_date):
     """Fallback: look up flight_sequence_number from PostgreSQL.
 
-    Returns the int sequence number or None if not found / PG unavailable.
+    departure_date is the Sabre (local) departure date, so rows are matched on
+    the same date chain the OTP list uses to build it
+    (routes.otp._resolve_sabre_departure_date), not on flight_date, which is
+    the previous day for overnight flights.
+
+    Returns the int sequence number, or None if no single row matches or PG
+    is unavailable.
     """
     try:
         from backend.api.postgres import query_all
         rows = query_all(
             "SELECT flight_sequence_number FROM otp.flight_xml_current "
             "WHERE flight_number = %s AND scheduled_origin = %s "
-            "AND flight_date = %s LIMIT 1",
+            "AND COALESCE(scheduled_departure_local::date, "
+            "local_flight_date::date, leg_departure_date::date, "
+            "flight_date::date) = %s::date "
+            "LIMIT 2",
             (flight_number, origin, departure_date),
         )
+        if len(rows) > 1:
+            logger.warning("pg_sequence_lookup_ambiguous",
+                           flight_number=flight_number, origin=origin,
+                           departure_date=departure_date,
+                           sequences=[r["flight_sequence_number"] for r in rows])
+            return None
         if rows:
             return rows[0]["flight_sequence_number"]
     except Exception as exc:

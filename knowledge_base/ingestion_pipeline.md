@@ -84,7 +84,7 @@ Rejected flights skip all remaining API calls. Raises `IngestionPayloadRejectedE
 
 ### Flight Sequence Number Fallback
 
-If `flightSequenceNumber` is not provided, `_lookup_flight_sequence_number()` queries PostgreSQL `otp.flight_xml_current` table for the value.
+If `flightSequenceNumber` is not provided, `_lookup_flight_sequence_number()` queries PostgreSQL `otp.flight_xml_current` table for the value. Rows are matched on the local departure date (`scheduled_departure_local`, then `local_flight_date`, `leg_departure_date`, `flight_date`), the same chain the OTP list uses for the Sabre date; if more than one row matches, no sequence is attached.
 
 ### Error Handling
 
