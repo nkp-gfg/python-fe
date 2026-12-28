@@ -26,7 +26,7 @@ Input JSON format:
 
 import re as _re
 from backend.feeder import storage
-from backend.feeder.converter import _strip_ns, convert_flight_status, convert_passenger_list, convert_reservations, convert_trip_report, merge_trip_reports, convert_schedule
+from backend.feeder.converter import _strip_ns, convert_flight_status, convert_passenger_list, convert_reservations, convert_trip_report, merge_trip_reports, convert_schedule, ScheduleSelectionError
 from backend.feeder.differ import detect_changes
 from backend.sabre.client import SabreClient, SabreError
 from backend.sabre import templates
@@ -611,7 +611,6 @@ def run_feeder(flights, progress_callback=None):
             try:
                 raw, xml, meta = client.verify_flight_details(
                     airline, fn, dep_date, origin="", destination="")
-                schedule_doc = convert_schedule(raw, airline, fn, dep_date)
 
                 # Store raw request
                 storage.store_raw_request(
@@ -625,6 +624,9 @@ def run_feeder(flights, progress_callback=None):
                     session_token=meta.get("sessionToken"),
                     conversation_id=meta.get("conversationId"),
                 )
+
+                schedule_doc = convert_schedule(
+                    raw, airline, fn, dep_date, origin=origin)
 
                 # Store in dedicated collection
                 if schedule_doc.get("success"):
@@ -645,7 +647,7 @@ def run_feeder(flights, progress_callback=None):
                             origin=schedule_doc.get("origin", ""),
                             destination=schedule_doc.get("destination", ""),
                             departure=schedule_doc.get("scheduledDeparture", ""))
-            except SabreError as e:
+            except (SabreError, ScheduleSelectionError) as e:
                 logger.warning("schedule_failed",
                                flight=f"{airline}{fn}", error=str(e))
                 flight_result["apis"]["schedule"] = {

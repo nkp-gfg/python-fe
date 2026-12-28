@@ -12,7 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from backend.api.database import get_db
 from backend.api.validators import validate_date, validate_flight_number
-from backend.feeder.converter import convert_schedule
+from backend.feeder.converter import ScheduleSelectionError, convert_schedule
 from backend.feeder import storage
 from backend.sabre.client import SabreClient, SabreError
 
@@ -45,6 +45,11 @@ class ScheduleLookupRequest(BaseModel):
     departureDate: str = Field(
         ..., pattern=r"^\d{4}-\d{2}-\d{2}$",
         description="Departure date YYYY-MM-DD",
+    )
+    origin: str | None = Field(
+        default=None, pattern=r"^[A-Z]{3}$",
+        description="Departure airport (IATA). Required when Sabre returns "
+                    "more than one city pair for the flight number and date.",
     )
 
 
@@ -125,14 +130,12 @@ async def lookup_schedule(payload: ScheduleLookupRequest):
                 origin="",
                 destination="",
             )
-            schedule_doc = convert_schedule(
-                raw, payload.airline, payload.flightNumber, payload.departureDate)
 
             # Store raw request for audit
             flight_info = {
                 "airline": payload.airline,
                 "flightNumber": payload.flightNumber,
-                "origin": schedule_doc.get("origin", ""),
+                "origin": payload.origin or "",
                 "departureDate": payload.departureDate,
             }
             storage.store_raw_request(
@@ -146,6 +149,10 @@ async def lookup_schedule(payload: ScheduleLookupRequest):
                 session_token=meta.get("sessionToken"),
                 conversation_id=meta.get("conversationId"),
             )
+
+            schedule_doc = convert_schedule(
+                raw, payload.airline, payload.flightNumber,
+                payload.departureDate, origin=payload.origin or "")
 
             # Store schedule if successful
             if schedule_doc.get("success"):
@@ -162,5 +169,10 @@ async def lookup_schedule(payload: ScheduleLookupRequest):
                          payload.airline, payload.flightNumber)
         raise HTTPException(status_code=502,
                             detail=f"Sabre API error: {e}")
+    except ScheduleSelectionError as e:
+        logger.warning("schedule_lookup_ambiguous",
+                       flight=f"{payload.airline}{payload.flightNumber}",
+                       origin=payload.origin, error=str(e))
+        raise HTTPException(status_code=422, detail=str(e))
 
     return result

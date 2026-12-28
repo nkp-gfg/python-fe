@@ -1927,6 +1927,8 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
         report_query["departureDate"] = date
 
     sched_query = {"flightNumber": flight_number}
+    if origin:
+        sched_query["origin"] = origin
     if date:
         sched_query["departureDate"] = date
 
