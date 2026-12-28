@@ -436,12 +436,14 @@ def run_feeder(flights, progress_callback=None):
 
             # 2. Passenger List — 4 sequential calls with different display codes
             #    SEQ 3: RV,XRV (Booked)  SEQ 4: BP,BT (Checked-in/Boarded)
-            #    SEQ 5: NS,OFL (No-show/Offloaded)  SEQ 6: AE (catch-all)
+            #    SEQ 5: NS,OFL (No-show/Offloaded)  SEQ 6: AE (Air extras)
+            #    Each call returns only the subset matching its display codes,
+            #    so the merge is a full manifest only when every call succeeds.
             pax_calls = [
                 ("Booked",      templates.DISPLAY_CODES_BOOKED),
                 ("CheckedIn",   templates.DISPLAY_CODES_CHECKEDIN),
                 ("NoShowOFL",   templates.DISPLAY_CODES_NOSHOW_OFL),
-                ("AllEdit",     templates.DISPLAY_CODES_ALL),
+                ("AirExtras",   templates.DISPLAY_CODES_AIR_EXTRAS),
             ]
             merged_raw = None
             merged_xml_parts = []
@@ -486,7 +488,23 @@ def run_feeder(flights, progress_callback=None):
                     pax_call_statuses.append({"call": label, "status": "error",
                                               "error": str(e)})
 
-            if merged_raw is not None:
+            failed_pax_calls = [c["call"] for c in pax_call_statuses
+                                if c["status"] != "success"]
+
+            if failed_pax_calls:
+                # A partial merge would be diffed as removals of everyone the
+                # failed calls would have returned; keep the stored manifest.
+                logger.error("passenger_list_incomplete",
+                             flight=f"{airline}{fn}",
+                             failed_calls=failed_pax_calls)
+                flight_result["success"] = False
+                flight_result["apis"]["passengerList"] = {
+                    "status": "error",
+                    "error": ("Passenger list not updated; failed calls: "
+                              + ", ".join(failed_pax_calls)),
+                    "calls": pax_call_statuses,
+                }
+            else:
                 try:
                     details = _process_api_call(
                         "PassengerList", "passenger_list", flight_info,
@@ -509,15 +527,6 @@ def run_feeder(flights, progress_callback=None):
                         "error": str(e),
                         "calls": pax_call_statuses,
                     }
-            else:
-                logger.error("passenger_list_all_calls_failed",
-                             flight=f"{airline}{fn}")
-                flight_result["success"] = False
-                flight_result["apis"]["passengerList"] = {
-                    "status": "error",
-                    "error": "All 4 passenger list calls failed",
-                    "calls": pax_call_statuses,
-                }
 
             # 3. Reservations
             try:

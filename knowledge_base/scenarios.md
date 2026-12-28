@@ -80,13 +80,13 @@ This document catalogs operational scenarios and edge cases handled by the Falco
 1. **Booked (RV, XRV):** Passengers with Booked status (reserved but not checked in)
 2. **CheckedIn (BP, BT):** Checked-in and boarded passengers
 3. **NoShowOFL (NS, OFL):** No-show and offloaded passengers
-4. **AllEdit (AE):** Catch-all for any edit codes not in above categories
+4. **AirExtras (AE):** Passengers with air extras (a subset, not a catch-all)
 
 **Merge Logic:**
-- First successful call becomes base
+- The Booked response becomes the base
 - Subsequent calls append new passengers via de-duplication key: `PNRLocator | LastName | PassengerID`
 - No passengers duplicated across multiple responses
-- If all four calls fail: entire passenger list ingestion marked as error
+- If any of the four calls fails: nothing is stored or diffed, the previous manifest stays current, and the passenger list ingestion is marked as error with each call's status
 
 **Partial Failure Handling:**
 - If Call 1 succeeds, Call 2 fails, Call 3 succeeds: merge includes calls 1+3
