@@ -529,4 +529,47 @@ def get_passenger_detail(
 
     result = convert_passenger_data(
         raw_data, airline, flight_number, date, origin)
+    return _restrict_to_requested_passenger(result, pnr, last_name, first_name)
+
+
+def _normalize_match_value(value):
+    return str(value or "").strip().upper()
+
+
+def _restrict_to_requested_passenger(result, pnr, last_name, first_name):
+    """Keep only the Sabre entry for the traveler that was looked up.
+
+    GetPassengerDataRS can list every similar-name match, including other
+    travelers' records, so nothing but an exact locator + name match may be
+    returned to the caller.
+    """
+    candidates = result.get("passengers", [])
+    if not candidates:
+        return result
+
+    want_pnr = _normalize_match_value(pnr)
+    want_last = _normalize_match_value(last_name)
+    want_first = _normalize_match_value(first_name)
+    selected = [
+        p for p in candidates
+        if _normalize_match_value(p.get("pnr")) == want_pnr
+        and _normalize_match_value(p.get("lastName")) == want_last
+        and _normalize_match_value(p.get("firstName")) == want_first
+    ]
+
+    if len(selected) != 1:
+        logger.warning(
+            "passenger_detail_ambiguous_match",
+            flight_number=result.get("flightNumber"),
+            returned_entries=len(candidates),
+            matched_entries=len(selected),
+            similar_name_found=result.get("similarNameFound", False),
+        )
+        raise HTTPException(
+            status_code=409,
+            detail="Sabre did not return a unique match for the requested passenger",
+        )
+
+    result["passengers"] = selected
+    result["totalPassengers"] = 1
     return result
