@@ -202,7 +202,8 @@ def get_standby_list(
     - **standby**: Non-revenue / staff passengers on the standby list
       (PriorityCode like B01, B02, etc.). Sorted by seniorityDate then lineNumber.
 
-    Only passengers who are NOT yet checked-in are included (pending clearance).
+    Only passengers who are NOT yet checked-in or boarded are included
+    (pending clearance).
     """
     validate_date(date)
     validate_origin(origin)
@@ -235,6 +236,8 @@ def get_standby_list(
     for p in passengers:
         priority = p.get("priorityCode", "")
         if not priority:
+            continue
+        if p.get("isCheckedIn") or p.get("isBoarded"):
             continue
 
         entry = {
