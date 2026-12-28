@@ -47,7 +47,7 @@
 Uses `ThreadPoolExecutor(max_workers=2)` to query both databases in parallel.
 
 **19 fields compared:**
-Flight Number, Sequence Number, Origin, Destination, Flight Date, Flight Status, Aircraft Type/Registration, Scheduled/Estimated/Actual Departure/Arrival (UTC), Total Passengers, Actual Origin/Destination, Service Type, Departure Gate.
+Flight Number, Sequence Number, Origin, Destination, Flight Date, Flight Status, Aircraft Type/Registration, Scheduled/Estimated Departure/Arrival (OTP UTC vs Sabre local clock), Actual Block Off/On (UTC), Total Passengers, Actual Origin/Destination, Service Type, Departure Gate.
 
 **Match categories:** `match`, `mismatch`, `pg_only`, `mongo_only`
 

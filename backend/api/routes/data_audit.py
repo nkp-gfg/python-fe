@@ -159,7 +159,7 @@ def _fetch_mongo(flight_number: str, flight_date: str | None,
             query["departureDate"] = flight_date
 
         doc = db["flight_status"].find_one(
-            query, sort=[("_ingestTimestamp", -1)])
+            query, sort=[("fetchedAt", -1)])
         if doc:
             doc.pop("_id", None)
         return doc
@@ -168,7 +168,21 @@ def _fetch_mongo(flight_number: str, flight_date: str | None,
         return None
 
 
-# Field mapping: (label, pg_key_extractor, mongo_key_extractor)
+def _nested(doc: dict, *keys: str):
+    for key in keys:
+        if not isinstance(doc, dict):
+            return None
+        doc = doc.get(key)
+    return doc
+
+
+# Sabre schedule times are the station's local clock (e.g. 2026-03-19T09:50PM),
+# while OTP stores UTC, so the two columns are not on the same clock.
+_LOCAL_VS_UTC_REMARK = "OTP value is UTC; Sabre value is local airport time"
+
+# Field mapping: (label, pg_key_extractor, mongo_key_extractor[, mismatch_remark])
+# Mongo extractors read the flight_status document written by
+# backend.feeder.converter.convert_flight_status.
 _FIELD_MAP = [
     ("Flight Number", lambda pg: str(pg.get("flight_number", "")).strip(),
      lambda m: m.get("flightNumber")),
@@ -181,23 +195,31 @@ _FIELD_MAP = [
     ("Flight Date", lambda pg: _ts(pg.get("flight_date")),
      lambda m: m.get("departureDate")),
     ("Flight Status", lambda pg: pg.get("flight_status"),
-     lambda m: m.get("flightStatus")),
+     lambda m: m.get("status")),
     ("Aircraft Type", lambda pg: pg.get("aircraft_type"),
-     lambda m: m.get("aircraftType")),
+     lambda m: _nested(m, "aircraft", "type")),
     ("Aircraft Registration", lambda pg: pg.get("aircraft_registration"),
-     lambda m: m.get("aircraftRegistration")),
-    ("Scheduled Departure (UTC)", lambda pg: _ts(pg.get("scheduled_departure_utc")),
-     lambda m: m.get("scheduledDepartureUtc") or m.get("departureTimeUtc")),
-    ("Scheduled Arrival (UTC)", lambda pg: _ts(pg.get("scheduled_arrival_utc")),
-     lambda m: m.get("scheduledArrivalUtc") or m.get("arrivalTimeUtc")),
+     lambda m: _nested(m, "aircraft", "registration")),
+    ("Scheduled Departure (OTP vs Sabre local)",
+     lambda pg: _ts(pg.get("scheduled_departure_utc")),
+     lambda m: _nested(m, "schedule", "scheduledDeparture"),
+     _LOCAL_VS_UTC_REMARK),
+    ("Scheduled Arrival (OTP vs Sabre local)",
+     lambda pg: _ts(pg.get("scheduled_arrival_utc")),
+     lambda m: _nested(m, "schedule", "scheduledArrival"),
+     _LOCAL_VS_UTC_REMARK),
     ("Actual Block Off (UTC)", lambda pg: _ts(pg.get("actual_block_off_utc")),
      lambda m: m.get("actualBlockOffUtc") or m.get("actualDepartureUtc")),
     ("Actual Block On (UTC)", lambda pg: _ts(pg.get("actual_block_on_utc")),
      lambda m: m.get("actualBlockOnUtc") or m.get("actualArrivalUtc")),
-    ("Estimated Block Off (UTC)", lambda pg: _ts(pg.get("estimated_block_off_utc")),
-     lambda m: m.get("estimatedBlockOffUtc") or m.get("estimatedDepartureUtc")),
-    ("Estimated Block On (UTC)", lambda pg: _ts(pg.get("estimated_block_on_utc")),
-     lambda m: m.get("estimatedBlockOnUtc") or m.get("estimatedArrivalUtc")),
+    ("Estimated Departure (OTP vs Sabre local)",
+     lambda pg: _ts(pg.get("estimated_block_off_utc")),
+     lambda m: _nested(m, "schedule", "estimatedDeparture"),
+     _LOCAL_VS_UTC_REMARK),
+    ("Estimated Arrival (OTP vs Sabre local)",
+     lambda pg: _ts(pg.get("estimated_block_on_utc")),
+     lambda m: _nested(m, "schedule", "estimatedArrival"),
+     _LOCAL_VS_UTC_REMARK),
     ("Total Passengers", lambda pg: str(_sum_pax(pg.get("passenger_counts")) or ""),
      lambda m: str(m.get("totalPassengers", "")) if m.get("totalPassengers") is not None else None),
     ("Actual Origin", lambda pg: pg.get("actual_origin"),
@@ -207,13 +229,13 @@ _FIELD_MAP = [
     ("Service Type", lambda pg: pg.get("service_type_code"),
      lambda m: m.get("serviceType")),
     ("Departure Gate", lambda pg: None,
-     lambda m: m.get("departureGate")),
+     lambda m: m.get("gate")),
 ]
 
 
 def _compare(pg_row: dict | None, mongo_doc: dict | None) -> list[ComparisonRow]:
     rows: list[ComparisonRow] = []
-    for label, pg_fn, mongo_fn in _FIELD_MAP:
+    for label, pg_fn, mongo_fn, *extra in _FIELD_MAP:
         pg_val = _norm(pg_fn(pg_row)) if pg_row else None
         m_val = _norm(mongo_fn(mongo_doc)) if mongo_doc else None
 
@@ -228,7 +250,7 @@ def _compare(pg_row: dict | None, mongo_doc: dict | None) -> list[ComparisonRow]
 
         remark = None
         if match == "mismatch":
-            remark = "Values differ between PostgreSQL and MongoDB"
+            remark = extra[0] if extra else "Values differ between PostgreSQL and MongoDB"
 
         rows.append(ComparisonRow(
             field=label,
