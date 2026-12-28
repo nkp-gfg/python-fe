@@ -832,9 +832,14 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
             "message": error_info.get("ErrorMessage", ""),
         })
 
+    pax_response_container = data.get("PassengerDataResponseList") or {}
+    if not isinstance(pax_response_container, dict):
+        pax_response_container = {}
+    similar_name_found = str(
+        pax_response_container.get("@similarNameFound", "")
+    ).strip().lower() in ("true", "1")
     pax_response_list = _ensure_list(
-        (data.get("PassengerDataResponseList") or {}).get(
-            "PassengerDataResponse", [])
+        pax_response_container.get("PassengerDataResponse", [])
     )
 
     passengers = []
@@ -1060,6 +1065,7 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
         "status": status,
         "completionStatus": completion,
         "errors": errors,
+        "similarNameFound": similar_name_found,
         "totalPassengers": len(passengers),
         "passengers": passengers,
     }

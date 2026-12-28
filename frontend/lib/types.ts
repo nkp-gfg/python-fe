@@ -727,6 +727,7 @@ export interface PassengerDetailResponse {
   status: string;
   completionStatus: string;
   errors: { code: string; message: string }[];
+  similarNameFound: boolean;
   totalPassengers: number;
   passengers: DetailedPassenger[];
 }
