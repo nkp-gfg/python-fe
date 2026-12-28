@@ -155,7 +155,7 @@ DISPLAY_CODES_NOSHOW_OFL = (
     '                    <v4:DisplayCode>NS</v4:DisplayCode>\n'
     '                    <v4:DisplayCode>OFL</v4:DisplayCode>'
 )
-DISPLAY_CODES_ALL = (
+DISPLAY_CODES_AIR_EXTRAS = (
     '                    <v4:DisplayCode>AE</v4:DisplayCode>'
 )
 

@@ -183,7 +183,7 @@ Output of `convert_schedule()` from `VerifyFlightDetailsLLSRQ`.
 | `DISPLAY_CODES_BOOKED` | `RV`, `XRV` | Booked passengers |
 | `DISPLAY_CODES_CHECKEDIN` | `BP`, `BT` | Checked-in with boarding pass |
 | `DISPLAY_CODES_NOSHOW_OFL` | `NS`, `OFL` | No-shows and offloaded |
-| `DISPLAY_CODES_ALL` | `AE` | All edit codes (enrichment) |
+| `DISPLAY_CODES_AIR_EXTRAS` | `AE` | Passengers with air extras |
 
 ## Edit Codes (Passenger DNA)
 
