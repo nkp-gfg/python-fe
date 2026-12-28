@@ -338,6 +338,43 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "isUnnamedGroup": is_unnamed_group,
             "nameAssociationId": name_assoc_id,
             "baggageRoutes": baggage_routes,
+            "cancelledWithBags": False,
+        })
+
+    # Cancelled passengers who still have checked bags (BT display only).
+    # They are kept on the manifest so their bags reconcile against a person.
+    cancelled_list = data.get("CancelledPassengerInfoList")
+    cancelled_rows = _ensure_list(
+        cancelled_list.get("CancelledPassengerInfo")
+        if isinstance(cancelled_list, dict) else None
+    )
+    cancelled_with_bags = 0
+    cancelled_bag_count = 0
+    for cp in cancelled_rows:
+        if not isinstance(cp, dict):
+            continue
+        bag_count = _safe_int(cp.get("BagCount"))
+        cancelled_with_bags += 1
+        cancelled_bag_count += bag_count
+        adult_count += 1
+        passengers.append({
+            "lastName": cp.get("LastName") or "",
+            "firstName": cp.get("FirstName") or "",
+            "pnr": "",
+            "passengerId": "",
+            "lineNumber": _safe_int(cp.get("LineNumber")),
+            "cabin": "",
+            "seat": "",
+            "bagCount": bag_count,
+            "isCheckedIn": False,
+            "isBoarded": False,
+            "boardingPassIssued": False,
+            "editCodes": [],
+            "groupCode": "",
+            "isGroup": False,
+            "baggageRoutes": [],
+            "freeText": _extract_free_text_remarks(cp),
+            "cancelledWithBags": True,
         })
 
     # Build group booking summary from passenger data
@@ -392,6 +429,8 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
         "infantCount": infant_count,
         "totalSouls": len(passengers) + infant_count,
         "groupBookings": group_bookings,
+        "cancelledWithBagsCount": cancelled_with_bags,
+        "cancelledWithBagsBagCount": cancelled_bag_count,
         "passengers": passengers,
         "_raw": raw_data,
     }

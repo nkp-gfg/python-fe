@@ -24,6 +24,8 @@ def _pax_key(passenger):
     pnr = passenger.get("pnr", "")
     last = passenger.get("lastName", "")
     first = passenger.get("firstName", "")
+    if passenger.get("cancelledWithBags"):
+        return f"CXL:{last}|{first}|{passenger.get('lineNumber', '')}"
     if pnr:
         return f"{pnr}|{last}|{first}"
     # Staff may have no PNR — use lineNumber as fallback key

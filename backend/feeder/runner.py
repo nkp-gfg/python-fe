@@ -163,13 +163,20 @@ def _strip_ns_key(key):
     return _re.sub(r'^[a-zA-Z0-9]+:', '', key)
 
 
-def _extract_passenger_info_list(raw):
-    """Extract the PassengerInfo list from raw GetPassengerListRS dict."""
+def _ns_prefix(key):
+    """Return the namespace prefix (including ':') of an XML key, or ''."""
+    match = _re.match(r'^[a-zA-Z0-9]+:', key)
+    return match.group(0) if match else ""
+
+
+def _extract_rs_list(raw, list_name, item_name):
+    """Extract the repeated ``item_name`` rows under ``list_name`` as a list."""
     for k, v in (raw or {}).items():
-        if _strip_ns_key(k) == "PassengerInfoList":
-            inner = v or {}
-            for k2, v2 in inner.items():
-                if _strip_ns_key(k2) == "PassengerInfo":
+        if _strip_ns_key(k) == list_name:
+            if not isinstance(v, dict):
+                return []
+            for k2, v2 in v.items():
+                if _strip_ns_key(k2) == item_name:
                     if isinstance(v2, list):
                         return v2
                     elif v2:
@@ -178,14 +185,92 @@ def _extract_passenger_info_list(raw):
     return []
 
 
-def _set_passenger_info_list(raw, pax_list):
-    """Set the PassengerInfo list back into the raw dict."""
-    for k, v in (raw or {}).items():
-        if _strip_ns_key(k) == "PassengerInfoList":
-            for k2 in list((v or {}).keys()):
-                if _strip_ns_key(k2) == "PassengerInfo":
-                    v[k2] = pax_list
+def _set_rs_list(raw, list_name, item_name, items, source=None):
+    """Write ``items`` under ``list_name``/``item_name``, creating the
+    container if the base response lacks it (key names borrowed from
+    ``source`` so namespace prefixes stay consistent)."""
+    for k in list(raw.keys()):
+        if _strip_ns_key(k) == list_name:
+            container = raw[k]
+            if not isinstance(container, dict):
+                container = {}
+                raw[k] = container
+            for k2 in list(container.keys()):
+                if _strip_ns_key(k2) == item_name:
+                    container[k2] = items
                     return
+            container[_ns_prefix(k) + item_name] = items
+            return
+
+    list_key, item_key = list_name, item_name
+    for k, v in (source or {}).items():
+        if _strip_ns_key(k) == list_name:
+            list_key = k
+            item_key = _ns_prefix(k) + item_name
+            if isinstance(v, dict):
+                for k2 in v:
+                    if _strip_ns_key(k2) == item_name:
+                        item_key = k2
+                        break
+            break
+    raw[list_key] = {item_key: items}
+
+
+def _extract_passenger_info_list(raw):
+    """Extract the PassengerInfo list from raw GetPassengerListRS dict."""
+    return _extract_rs_list(raw, "PassengerInfoList", "PassengerInfo")
+
+
+def _set_passenger_info_list(raw, pax_list, source=None):
+    """Set the PassengerInfo list back into the raw dict."""
+    _set_rs_list(raw, "PassengerInfoList", "PassengerInfo", pax_list, source)
+
+
+def _extract_cancelled_passenger_info_list(raw):
+    """Extract CancelledPassengerInfo rows (cancelled pax who still have
+    checked bags; Sabre returns them only on BT display requests)."""
+    return _extract_rs_list(
+        raw, "CancelledPassengerInfoList", "CancelledPassengerInfo")
+
+
+def _set_cancelled_passenger_info_list(raw, pax_list, source=None):
+    _set_rs_list(raw, "CancelledPassengerInfoList",
+                 "CancelledPassengerInfo", pax_list, source)
+
+
+def _cancelled_pax_dedup_key(p):
+    if isinstance(p, dict):
+        fields = {_strip_ns_key(k): v for k, v in p.items()}
+        return "|".join(str(fields.get(f) or "") for f in
+                        ("LineNumber", "LastName", "FirstName"))
+    return str(id(p))
+
+
+def _merge_passenger_list_response(merged_raw, raw):
+    """Fold one GetPassengerListRS body into the merged base body."""
+    subsequent_pax = _extract_passenger_info_list(raw)
+    if subsequent_pax:
+        base_pax_list = _extract_passenger_info_list(merged_raw)
+        # De-duplicate by PNR + LastName + PassengerID
+        existing_keys = {_pax_dedup_key(p) for p in base_pax_list}
+        for p in subsequent_pax:
+            key = _pax_dedup_key(p)
+            if key not in existing_keys:
+                base_pax_list.append(p)
+                existing_keys.add(key)
+        _set_passenger_info_list(merged_raw, base_pax_list, source=raw)
+
+    subsequent_cancelled = _extract_cancelled_passenger_info_list(raw)
+    if subsequent_cancelled:
+        base_cancelled = list(_extract_cancelled_passenger_info_list(merged_raw))
+        existing_keys = {_cancelled_pax_dedup_key(p) for p in base_cancelled}
+        for p in subsequent_cancelled:
+            key = _cancelled_pax_dedup_key(p)
+            if key not in existing_keys:
+                base_cancelled.append(p)
+                existing_keys.add(key)
+        _set_cancelled_passenger_info_list(
+            merged_raw, base_cancelled, source=raw)
 
 
 def _pax_dedup_key(p):
@@ -462,22 +547,10 @@ def run_feeder(flights, progress_callback=None):
                         merged_xml_parts.append(xml)
                         merged_meta = meta
                     else:
-                        # Merge: append passengers from subsequent calls
+                        # Merge: append passengers (active and cancelled-
+                        # with-bags) from subsequent calls
                         merged_xml_parts.append(xml)
-                        subsequent_pax = _extract_passenger_info_list(raw)
-                        if subsequent_pax:
-                            base_pax_list = _extract_passenger_info_list(
-                                merged_raw)
-                            # De-duplicate by PNR + LastName + PassengerID
-                            existing_keys = set()
-                            for p in base_pax_list:
-                                existing_keys.add(_pax_dedup_key(p))
-                            for p in subsequent_pax:
-                                if _pax_dedup_key(p) not in existing_keys:
-                                    base_pax_list.append(p)
-                                    existing_keys.add(_pax_dedup_key(p))
-                            # Update the merged raw with combined list
-                            _set_passenger_info_list(merged_raw, base_pax_list)
+                        _merge_passenger_list_response(merged_raw, raw)
 
                 except SabreError as e:
                     logger.warning("passenger_list_partial_fail",
