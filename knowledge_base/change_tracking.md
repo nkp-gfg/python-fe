@@ -52,7 +52,8 @@ DIFF_FUNCTIONS = {
 | `BAG_COUNT_CHANGE` | `bagCount` field differs | — |
 | `PAX_TYPE_CHANGE` | `passengerType` field differs | — |
 | `PRIORITY_CHANGE` | `priorityCode` field differs | event: STANDBY_CLEARED or ADDED_TO_QUEUE |
-| `UPGRADE_CONFIRMED` | `desiredBookingClass` cleared (goal achieved) | — |
+| `UPGRADE_REQUEST` | `upgradeCode` (Sabre `UpgradeCode`) present on a new passenger, or appears/changes on an existing one | upgradeCode, upgradeType, priorityCode, cabin, bookingClass, desiredBookingClass |
+| `UPGRADE_CONFIRMED` | `desiredBookingClass` cleared (goal achieved), or cabin upgraded (Y→J/F, J→F) for a passenger holding an `upgradeCode` | upgradeType (+ upgradeCode for the cabin case) |
 | `LOYALTY_STATUS_ADDED` | New loyalty edit code appears | tier code |
 | `DOCUMENT_ADDED` | New document edit code appears | doc code |
 | `COUNT_CHANGE` | adultCount/childCount/infantCount/totalSouls change | — |
@@ -75,6 +76,7 @@ When a `CABIN_CHANGE` is an upgrade, the type is classified:
 | `PAID` | upgradeCode starts with "PU" or "UP" |
 | `COMPLIMENTARY` | upgradeCode starts with "CU" or "CP" |
 | `OPERATIONAL` | upgradeCode starts with "OP" |
+| `PRIORITY` | upgradeCode is an upgrade priority list code: letter + number (e.g. `J07`) |
 | `UNKNOWN` | No matching upgradeCode |
 
 ## Loyalty and Document Codes

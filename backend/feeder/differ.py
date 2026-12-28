@@ -6,9 +6,14 @@ for storage in the `changes` collection.
 """
 
 import logging
+import re
 from datetime import datetime, timezone
 
 logger = logging.getLogger(__name__)
+
+# Sabre upgrade priority codes: a cabin/class letter followed by a priority
+# number, e.g. J06 / J07 on Gulf Air passenger lists.
+_UPGRADE_PRIORITY_RE = re.compile(r"^[A-Z]\d{1,3}$")
 
 
 def _now_iso():
@@ -34,10 +39,11 @@ def _pax_key(passenger):
 def _classify_upgrade_type(passenger):
     """
     Classify upgrade type from raw Sabre passenger data.
-    Returns one of: LMU, PAID, COMPLIMENTARY, OPERATIONAL, UNKNOWN, or None.
+    Returns one of: LMU, PAID, COMPLIMENTARY, OPERATIONAL, PRIORITY,
+    the raw upgrade code, or None.
     """
-    upgrade_code = passenger.get("upgradeCode", "")
-    priority_code = passenger.get("priorityCode", "")
+    upgrade_code = _upgrade_code(passenger)
+    priority_code = passenger.get("priorityCode") or ""
 
     if upgrade_code == "LMU":
         return "LMU"  # Last Minute Upgrade (at gate/boarding)
@@ -49,10 +55,23 @@ def _classify_upgrade_type(passenger):
         return "OPERATIONAL"  # Operational upgrade
     elif priority_code == "UPG" and upgrade_code:
         return "LMU"  # UPG priority with upgrade code indicates gate upgrade
+    elif _UPGRADE_PRIORITY_RE.match(upgrade_code):
+        return "PRIORITY"  # Upgrade priority list entry (e.g. J07)
     elif upgrade_code:
         return upgrade_code  # Return raw code if known pattern not matched
 
     return None
+
+
+def _upgrade_code(passenger):
+    return str(passenger.get("upgradeCode") or "").strip()
+
+
+def _is_cabin_upgrade(before, after):
+    return (
+        (before.get("cabin") == "Y" and after.get("cabin") in ("J", "F")) or
+        (before.get("cabin") == "J" and after.get("cabin") == "F")
+    )
 
 
 def _make_change(flight_info, change_type, before_snap_id, after_snap_id,
@@ -83,6 +102,28 @@ def _make_change(flight_info, change_type, before_snap_id, after_snap_id,
     if metadata:
         doc["metadata"] = metadata
     return doc
+
+
+def _make_upgrade_request(flight_info, before_snap_id, after_snap_id,
+                          before_pax, after_pax):
+    """UPGRADE_REQUEST for an upgrade priority code on the after snapshot."""
+    code = _upgrade_code(after_pax)
+    previous = _upgrade_code(before_pax) if before_pax else ""
+    return _make_change(
+        flight_info, "UPGRADE_REQUEST", before_snap_id, after_snap_id,
+        passenger=after_pax,
+        field="upgradeCode",
+        old_value=previous or None,
+        new_value=code,
+        metadata={
+            "upgradeCode": code,
+            "upgradeType": _classify_upgrade_type(after_pax),
+            "priorityCode": after_pax.get("priorityCode") or None,
+            "cabin": after_pax.get("cabin"),
+            "bookingClass": after_pax.get("bookingClass"),
+            "desiredBookingClass": after_pax.get("desiredBookingClass") or None,
+        },
+    )
 
 
 # ── Flight Status Diff ────────────────────────────────────────────────────
@@ -215,6 +256,10 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
             metadata=metadata,
         ))
 
+        if _upgrade_code(p):
+            changes.append(_make_upgrade_request(
+                flight_info, before_id, after_id, None, p))
+
     # Removed passengers
     for key in before_keys - after_keys:
         p = before_pax[key]
@@ -252,10 +297,7 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
         if b.get("cabin") != a.get("cabin"):
             # Classify the upgrade type
             upgrade_type = _classify_upgrade_type(a)
-            is_upgrade = (
-                (b.get("cabin") == "Y" and a.get("cabin") in ("J", "F")) or
-                (b.get("cabin") == "J" and a.get("cabin") == "F")
-            )
+            is_upgrade = _is_cabin_upgrade(b, a)
             metadata = {
                 "direction": "UPGRADE" if is_upgrade else "DOWNGRADE",
                 "upgradeCode": a.get("upgradeCode"),
@@ -342,9 +384,16 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
                 metadata=metadata,
             ))
 
+        # Upgrade priority code appeared or changed (upgrade requested)
+        if _upgrade_code(a) and _upgrade_code(a) != _upgrade_code(b):
+            changes.append(_make_upgrade_request(
+                flight_info, before_id, after_id, b, a))
+
         # Desired booking class achieved (upgrade confirmed)
+        upgrade_confirmed = False
         if b.get("desiredBookingClass") and not a.get("desiredBookingClass"):
             if a.get("bookingClass") == b.get("desiredBookingClass"):
+                upgrade_confirmed = True
                 changes.append(_make_change(
                     flight_info, "UPGRADE_CONFIRMED", before_id, after_id,
                     passenger=a,
@@ -353,6 +402,23 @@ def diff_passenger_list(before_snap, after_snap, flight_info):
                     new_value=a.get("bookingClass"),
                     metadata={"upgradeType": _classify_upgrade_type(a)},
                 ))
+
+        # Cabin upgrade for a passenger holding an upgrade code; Sabre does not
+        # always send DesiredBookingClass alongside UpgradeCode.
+        held_code = _upgrade_code(a) or _upgrade_code(b)
+        if not upgrade_confirmed and held_code and _is_cabin_upgrade(b, a):
+            changes.append(_make_change(
+                flight_info, "UPGRADE_CONFIRMED", before_id, after_id,
+                passenger=a,
+                field="cabin",
+                old_value=b.get("cabin"),
+                new_value=a.get("cabin"),
+                metadata={
+                    "upgradeCode": held_code,
+                    "upgradeType": (_classify_upgrade_type(a)
+                                    or _classify_upgrade_type(b)),
+                },
+            ))
 
         # Edit code changes (loyalty status, document status, etc.)
         before_codes = set(b.get("editCodes", []))
