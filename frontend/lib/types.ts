@@ -831,6 +831,14 @@ export interface FlightStatusRecord {
 
 // --- Reservation Types ---
 
+export interface ReservationSeat {
+  seatNumber: string;
+  seatStatusCode: string;
+  seatTypeCode: string;
+  seatBoardPoint: string;
+  seatOffPoint: string;
+}
+
 export interface ReservationPassenger {
   lastName: string;
   firstName: string;
@@ -839,7 +847,11 @@ export interface ReservationPassenger {
   gender: string;
   dateOfBirth: string;
   nationality: string;
+  /** Seat on the leg boarding at the flight's departure airport. */
   seatNumber: string;
+  seatBoardPoint?: string;
+  seatOffPoint?: string;
+  preReservedSeats?: ReservationSeat[];
   frequentFlyerNumber: string;
   frequentFlyerAirline: string;
   // Enriched fields

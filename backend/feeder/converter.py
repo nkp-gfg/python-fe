@@ -400,6 +400,39 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
 
 # ── Reservations ───────────────────────────────────────────────────────────
 
+_EMPTY_SEAT = {
+    "seatNumber": "",
+    "seatStatusCode": "",
+    "seatTypeCode": "",
+    "seatBoardPoint": "",
+    "seatOffPoint": "",
+}
+
+
+def _convert_pre_reserved_seat(seat_obj):
+    return {
+        "seatNumber": seat_obj.get("SeatNumber") or "",
+        "seatStatusCode": seat_obj.get("SeatStatusCode") or "",
+        "seatTypeCode": seat_obj.get("SeatTypeCode") or "",
+        "seatBoardPoint": seat_obj.get("BoardPoint") or "",
+        "seatOffPoint": seat_obj.get("OffPoint") or "",
+    }
+
+
+def _select_seat_for_origin(pre_reserved_seats, origin):
+    """Return the first seat boarding at ``origin``, or an empty seat.
+
+    Never falls back to another leg's seat: showing a seat from a different
+    sector is worse than showing none.
+    """
+    origin_code = str(origin or "").strip().upper()
+    if origin_code:
+        for seat in pre_reserved_seats:
+            if str(seat["seatBoardPoint"]).strip().upper() == origin_code:
+                return seat
+    return dict(_EMPTY_SEAT)
+
+
 def convert_reservations(raw_data, airline, flight_number, departure_airport, departure_date):
     """Convert Trip_SearchRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -454,23 +487,23 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
             if isinstance(doca_entry, dict):
                 doca_address = doca_entry.get("FreeText", "")
 
-            # Extract pre-reserved seat (expanded)
+            # Pre-reserved seats cover every leg of the itinerary in document
+            # order; only the seat boarding at this flight's origin is its seat.
             seats = px.get("Seats") or {}
-            pre_reserved = _ensure_list(
-                (seats.get("PreReservedSeats") or {}).get("PreReservedSeat", [])
-            )
-            seat_number = ""
-            seat_status_code = ""
-            seat_type_code = ""
-            seat_board_point = ""
-            seat_off_point = ""
-            if pre_reserved and isinstance(pre_reserved[0], dict):
-                seat_obj = pre_reserved[0]
-                seat_number = seat_obj.get("SeatNumber", "")
-                seat_status_code = seat_obj.get("SeatStatusCode", "")
-                seat_type_code = seat_obj.get("SeatTypeCode", "")
-                seat_board_point = seat_obj.get("BoardPoint", "")
-                seat_off_point = seat_obj.get("OffPoint", "")
+            pre_reserved_seats = [
+                _convert_pre_reserved_seat(seat_obj)
+                for seat_obj in _ensure_list(
+                    (seats.get("PreReservedSeats") or {}).get("PreReservedSeat", [])
+                )
+                if isinstance(seat_obj, dict)
+            ]
+            current_seat = _select_seat_for_origin(
+                pre_reserved_seats, departure_airport)
+            seat_number = current_seat["seatNumber"]
+            seat_status_code = current_seat["seatStatusCode"]
+            seat_type_code = current_seat["seatTypeCode"]
+            seat_board_point = current_seat["seatBoardPoint"]
+            seat_off_point = current_seat["seatOffPoint"]
 
             # Extract frequent flyer info (expanded with tier)
             loyalty_list = _ensure_list(px.get("FrequentFlyer", []))
@@ -530,6 +563,7 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                 "seatTypeCode": seat_type_code,
                 "seatBoardPoint": seat_board_point,
                 "seatOffPoint": seat_off_point,
+                "preReservedSeats": pre_reserved_seats,
                 "frequentFlyerNumber": frequent_flyer,
                 "frequentFlyerAirline": ff_airline,
                 "ffTierLevel": ff_tier_level,
