@@ -50,6 +50,13 @@ def _combine_datetime(date_val, time_val):
     return ""
 
 
+def _text(val):
+    """Return the text of an xmltodict element, whether plain or with attributes."""
+    if isinstance(val, dict):
+        val = val.get("#text")
+    return str(val).strip() if val is not None else ""
+
+
 def _now_iso():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -820,17 +827,22 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
     """
     data = _strip_ns(raw_data)
 
-    status = data.get("@Status", "")
-    completion = data.get("@CompletionStatus", "")
+    # Status, completion and messages live on the Result element (STL ResultRecord)
+    result = data.get("Result") or {}
+    if not isinstance(result, dict):
+        result = {}
+    status = _text(result.get("Status"))
+    completion = _text(result.get("CompletionStatus"))
 
-    # Error info
     errors = []
-    error_info = data.get("ErrorInfo", {})
-    if error_info:
-        errors.append({
-            "code": error_info.get("ErrorCode", ""),
-            "message": error_info.get("ErrorMessage", ""),
-        })
+    for specific in _ensure_list(result.get("SystemSpecificResults")):
+        if not isinstance(specific, dict):
+            continue
+        error_message = specific.get("ErrorMessage")
+        code = error_message.get("@code", "") if isinstance(error_message, dict) else ""
+        message = _text(error_message) or _text(specific.get("ShortText"))
+        if code or message:
+            errors.append({"code": code, "message": message})
 
     pax_response_list = _ensure_list(
         (data.get("PassengerDataResponseList") or {}).get(
