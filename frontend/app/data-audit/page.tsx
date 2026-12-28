@@ -522,7 +522,7 @@ export default function DataAuditPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline">{submitted.flightNumber}</Badge>
               <Badge variant="outline">{submitted.origin || "Any origin"}</Badge>
-              <Badge variant="outline">{submitted.date}</Badge>
+              <Badge variant="outline">{submitted.date || activeResult?.date || "Latest OTP date"}</Badge>
               {submitted.seq ? <Badge variant="outline">Seq #{submitted.seq}</Badge> : null}
             </div>
             <p className="text-sm text-muted-foreground">

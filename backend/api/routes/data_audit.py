@@ -6,7 +6,6 @@ Provides:
 
 import json
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 
 from fastapi import APIRouter, HTTPException, Query
@@ -159,13 +158,28 @@ def _fetch_mongo(flight_number: str, flight_date: str | None,
             query["departureDate"] = flight_date
 
         doc = db["flight_status"].find_one(
-            query, sort=[("_ingestTimestamp", -1)])
+            query, sort=[("fetchedAt", -1)])
         if doc:
             doc.pop("_id", None)
         return doc
     except Exception:
         logger.exception("MongoDB query failed for %s", flight_number)
         return None
+
+
+def _fetch_pair(fetch_mongo, flight_number: str, flight_date: str | None,
+                origin: str | None, seq: int | None):
+    """Fetch the OTP row, then the Sabre doc for that row's departure date.
+
+    Without a requested date the Sabre lookup must be pinned to the OTP row's
+    flight_date, otherwise it returns a snapshot from an unrelated day.
+    """
+    pg_row = _fetch_pg(flight_number, flight_date, origin, seq)
+    pair_date = flight_date
+    if not pair_date and pg_row is not None:
+        pair_date = _ts(pg_row.get("flight_date"))
+    mongo_doc = fetch_mongo(flight_number, pair_date, origin)
+    return pg_row, mongo_doc, pair_date
 
 
 # Field mapping: (label, pg_key_extractor, mongo_key_extractor)
@@ -254,12 +268,8 @@ def compare_flight_data(
     if date:
         validate_date(date)
 
-    # Query both databases in parallel
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pg_future = pool.submit(_fetch_pg, flight_number, date, origin, seq)
-        mongo_future = pool.submit(_fetch_mongo, flight_number, date, origin)
-        pg_row = pg_future.result()
-        mongo_doc = mongo_future.result()
+    pg_row, mongo_doc, pair_date = _fetch_pair(
+        _fetch_mongo, flight_number, date, origin, seq)
 
     pg_found = pg_row is not None
     mongo_found = mongo_doc is not None
@@ -279,7 +289,7 @@ def compare_flight_data(
 
     return ComparisonResult(
         flightNumber=flight_number,
-        date=date,
+        date=pair_date,
         origin=origin,
         sequenceNumber=seq or (pg_row.get(
             "flight_sequence_number") if pg_row else None),
@@ -582,12 +592,8 @@ def compare_passenger_data(
     if date:
         validate_date(date)
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pg_future = pool.submit(_fetch_pg, flight_number, date, origin, seq)
-        mongo_future = pool.submit(
-            _fetch_mongo_pax, flight_number, date, origin)
-        pg_row = pg_future.result()
-        mongo_doc = mongo_future.result()
+    pg_row, mongo_doc, pair_date = _fetch_pair(
+        _fetch_mongo_pax, flight_number, date, origin, seq)
 
     pg_found = pg_row is not None
     mongo_found = mongo_doc is not None
@@ -606,7 +612,7 @@ def compare_passenger_data(
 
     return PassengerComparisonResult(
         flightNumber=flight_number,
-        date=date,
+        date=pair_date,
         origin=origin,
         pgFound=pg_found,
         mongoFound=mongo_found,
