@@ -37,6 +37,22 @@ def _safe_int(val, default=0):
         return default
 
 
+def _element_text(val):
+    """Return the stripped text of a parsed XML element ('' when absent or empty)."""
+    if isinstance(val, dict):
+        val = val.get("#text")
+    if val is None:
+        return ""
+    return str(val).strip()
+
+
+_SABRE_TRUE_TEXTS = {"y", "true", "1"}
+
+
+def _sabre_flag(text):
+    return text.lower() in _SABRE_TRUE_TEXTS
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -867,6 +883,7 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
         for br in _ensure_list(
             (pax.get("BaggageRouteList") or {}).get("BaggageRoute", [])
         ):
+            late_checkin_code = _element_text(br.get("LateCheckin"))
             baggage_routes.append({
                 "segmentId": br.get("SegmentID", ""),
                 "airline": br.get("Airline", ""),
@@ -881,7 +898,8 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
                 "arrivalTime": br.get("ArrivalTime", ""),
                 "bookingClass": br.get("BookingClass", ""),
                 "segmentStatus": br.get("SegmentStatus", ""),
-                "lateCheckin": br.get("LateCheckin", "false") == "true",
+                "lateCheckin": _sabre_flag(late_checkin_code),
+                "lateCheckinCode": late_checkin_code,
                 "homePrintedBagTag": br.get("HomePrintedBagTag", ""),
                 "bagEmbargo": br.get("BagEmbargo", "false") == "true",
             })
