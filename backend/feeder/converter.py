@@ -37,6 +37,19 @@ def _safe_int(val, default=0):
         return default
 
 
+def _text_and_attr(val, attr):
+    """Return (text, attribute) for an XML simpleContent value parsed by xmltodict.
+
+    Elements carrying attributes arrive as {"#text": ..., "@attr": ...};
+    elements without attributes arrive as a plain string.
+    """
+    if isinstance(val, dict):
+        return str(val.get("#text") or ""), str(val.get(f"@{attr}") or "")
+    if val is None:
+        return "", ""
+    return str(val), ""
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -925,15 +938,24 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
             for ae in _ensure_list(
                 (seg.get("AEDetailsList") or {}).get("AEDetails", [])
             ):
-                price = ae.get("PriceDetails", {})
+                price_details = ae.get("PriceDetails")
+                if not isinstance(price_details, dict):
+                    price_details = {}
+                price, currency = _text_and_attr(
+                    price_details.get("TotalPrice"), "currencyCode")
+                emd_ticket, emd_coupon = _text_and_attr(
+                    ae.get("EMDTicketNumber"), "couponNumber")
                 ae_details.append({
                     "itemId": ae.get("ItemID", ""),
                     "groupCode": ae.get("ATPCOGroupCode", ""),
                     "statusCode": ae.get("StatusCode", ""),
                     "usedEMD": ae.get("UsedEMD", ""),
-                    "quantity": _safe_int(ae.get("Quantity")),
-                    "price": price.get("Amount", "") if isinstance(price, dict) else "",
-                    "currency": price.get("Currency", "") if isinstance(price, dict) else "",
+                    "quantity": _safe_int(ae.get("QuantityBought")),
+                    "quantityUsed": _safe_int(ae.get("QuantityUsed")),
+                    "price": price,
+                    "currency": currency,
+                    "emdTicketNumber": emd_ticket,
+                    "emdCoupon": emd_coupon,
                 })
 
             # Required info for this segment
