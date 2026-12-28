@@ -822,7 +822,7 @@ function AnalyticsDashboard({ data }: { data: NetworkAnalyticsResponse }) {
   }), [nationalityDistribution]);
 
   const loyaltyDonut = useMemo(() =>
-    loyaltyDistribution.filter((l) => l.tier).map((l, i) => ({
+    loyaltyDistribution.filter((l) => l.tierName).map((l, i) => ({
       name: l.tierName, value: l.count, color: PALETTE[i % PALETTE.length],
     })),
   [loyaltyDistribution]);
@@ -972,8 +972,8 @@ function AnalyticsDashboard({ data }: { data: NetworkAnalyticsResponse }) {
         <SectionCard title="Loyalty Tier Distribution" icon={Users}>
           <EChart option={buildDonutOption(loyaltyDonut, "FF Members")} style={{ height: 240 }} />
           <div className="mt-3 space-y-1.5">
-            {loyaltyDistribution.filter((l) => l.tier).map((l, i) => (
-              <div key={l.tier} className="flex items-center justify-between text-xs">
+            {loyaltyDistribution.filter((l) => l.tierName).map((l, i) => (
+              <div key={`${l.tier}|${l.tierName}`} className="flex items-center justify-between text-xs">
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: PALETTE[i % PALETTE.length] }} />
                   {l.tierName}
