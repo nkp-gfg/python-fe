@@ -110,9 +110,6 @@ def _get_sabre_business_error(raw_data):
 
 def _validate_live_flight_payload(flight_info, flight_sequence_number, raw_data):
     """Reject payloads where live Sabre says the submitted flight is invalid."""
-    if flight_sequence_number is None:
-        return
-
     business_error = _get_sabre_business_error(raw_data)
     if not business_error:
         return
@@ -131,10 +128,13 @@ def _validate_live_flight_payload(flight_info, flight_sequence_number, raw_data)
     dep_date = flight_info["departureDate"]
     message = " | ".join(
         business_error["messages"]) or "unknown Sabre business error"
+    if flight_sequence_number is None:
+        sequence_context = "no flightSequenceNumber was supplied or resolved"
+    else:
+        sequence_context = f"the request supplied flightSequenceNumber={flight_sequence_number}"
     raise IngestionPayloadRejectedError(
         "Rejected ingestion payload: "
-        f"live Sabre rejected {airline}{fn} {origin} {dep_date} while the request supplied "
-        f"flightSequenceNumber={flight_sequence_number}. "
+        f"live Sabre rejected {airline}{fn} {origin} {dep_date} while {sequence_context}. "
         f"Sabre status={business_error['status']}, code={business_error['code'] or 'n/a'}, "
         f"message={message}. "
         f"HINT: If the flight departs around midnight, the departureDate may not match "
