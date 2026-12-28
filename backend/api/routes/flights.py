@@ -1,10 +1,14 @@
 """Flight status API endpoints."""
 
+import asyncio
+import threading
 import time
+from collections import OrderedDict
 import structlog
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.concurrency import run_in_threadpool
 from pymongo.errors import PyMongoError
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
@@ -38,6 +42,41 @@ def _set_cache(key, data):
                          key=lambda k: _dashboard_cache[k][1])
         del _dashboard_cache[oldest_key]
     _dashboard_cache[key] = (data, time.time())
+
+
+# Dashboard/tree lookups that found no flight, remembered briefly so repeated
+# misses for the same key do not hit MongoDB again.
+_missing_flight_cache = OrderedDict()
+_missing_flight_ttl = 10  # seconds
+_missing_flight_max = 1000
+_missing_flight_lock = threading.Lock()
+
+
+def _is_known_missing(key):
+    with _missing_flight_lock:
+        ts = _missing_flight_cache.get(key)
+        if ts is None:
+            return False
+        if time.time() - ts < _missing_flight_ttl:
+            return True
+        del _missing_flight_cache[key]
+        return False
+
+
+def _remember_missing(key):
+    with _missing_flight_lock:
+        _missing_flight_cache.pop(key, None)
+        _missing_flight_cache[key] = time.time()
+        while len(_missing_flight_cache) > _missing_flight_max:
+            _missing_flight_cache.popitem(last=False)
+
+
+# One process-wide pool for dashboard/tree queries, so concurrent requests
+# share a fixed number of MongoDB worker threads instead of each starting its own.
+_DASHBOARD_QUERY_WORKERS = 7
+_dashboard_executor = ThreadPoolExecutor(
+    max_workers=_DASHBOARD_QUERY_WORKERS, thread_name_prefix="flight-dashboard"
+)
 
 
 def _strip_id(doc):
@@ -1906,8 +1945,8 @@ def _compute_transitions(prev_passengers, curr_passengers):
 # ─── End Phase Journey helpers ──────────────────────────────────────
 
 
-def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_sequence=None):
-    """Fetch all dashboard data in parallel using ThreadPoolExecutor."""
+async def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_sequence=None):
+    """Fetch all dashboard data in parallel on the shared dashboard pool."""
     query = {"flightNumber": flight_number}
     if origin:
         query["origin"] = origin
@@ -1984,30 +2023,41 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
         doc = db["flights"].find_one(fq, {"flightSequenceNumber": 1})
         return doc
 
-    # Run all queries in parallel
-    with ThreadPoolExecutor(max_workers=7) as executor:
-        futures = {
-            executor.submit(fetch_flight_status): "flight_status",
-            executor.submit(fetch_passenger_list): "passenger_list",
-            executor.submit(fetch_reservations): "reservations",
-            executor.submit(fetch_trip_reports): "trip_reports",
-            executor.submit(fetch_schedule): "schedule",
-            executor.submit(fetch_change_summary): "change_summary",
-            executor.submit(fetch_flight_meta): "flight_meta",
-        }
-        for future in as_completed(futures):
-            key = futures[future]
-            try:
-                results[key] = future.result()
-            except Exception as e:
-                logger.error(f"Error fetching {key}: {e}")
+    async def run_queries(fetchers):
+        keys = list(fetchers)
+        outcomes = await asyncio.gather(
+            *(asyncio.wrap_future(_dashboard_executor.submit(fetchers[key]))
+              for key in keys),
+            return_exceptions=True,
+        )
+        for key, outcome in zip(keys, outcomes):
+            if isinstance(outcome, Exception):
+                logger.error(f"Error fetching {key}: {outcome}")
                 results[key] = None
+            else:
+                results[key] = outcome
 
+    # Flight status and passenger list decide whether the flight exists;
+    # skip the remaining queries when neither is stored.
+    await run_queries({
+        "flight_status": fetch_flight_status,
+        "passenger_list": fetch_passenger_list,
+    })
+    if not results.get("flight_status") and not results.get("passenger_list"):
+        return results
+
+    await run_queries({
+        "reservations": fetch_reservations,
+        "trip_reports": fetch_trip_reports,
+        "schedule": fetch_schedule,
+        "change_summary": fetch_change_summary,
+        "flight_meta": fetch_flight_meta,
+    })
     return results
 
 
 @router.get("/{flight_number}/dashboard")
-def get_flight_dashboard(
+async def get_flight_dashboard(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
@@ -2029,11 +2079,13 @@ def get_flight_dashboard(
     cached = _get_cached(cache_key)
     if cached:
         return cached
+    if _is_known_missing(cache_key):
+        raise HTTPException(status_code=404, detail="Flight not found")
 
     db = get_db()
 
     # Fetch all data in parallel
-    data = _fetch_dashboard_data_parallel(
+    data = await _fetch_dashboard_data_parallel(
         db, flight_number, origin, date, snapshot_sequence)
 
     fs = data.get("flight_status")
@@ -2045,10 +2097,12 @@ def get_flight_dashboard(
     flight_meta = data.get("flight_meta")
 
     if not fs and not pl:
+        _remember_missing(cache_key)
         raise HTTPException(status_code=404, detail="Flight not found")
 
-    result = _build_dashboard_payload(fs, pl, origin, date, change_summary,
-                                      reservation_doc, trip_report_doc, schedule_doc)
+    result = await run_in_threadpool(
+        _build_dashboard_payload, fs, pl, origin, date, change_summary,
+        reservation_doc, trip_report_doc, schedule_doc)
 
     # Attach flight sequence number from flights collection (None when missing)
     result["flightSequenceNumber"] = (
@@ -2063,7 +2117,7 @@ def get_flight_dashboard(
 
 
 @router.get("/{flight_number}/tree")
-def get_flight_tree(
+async def get_flight_tree(
     flight_number: str,
     origin: str = Query(None, description="Departure airport code"),
     date: str = Query(None, description="Departure date YYYY-MM-DD"),
@@ -2090,11 +2144,13 @@ def get_flight_tree(
             "edges": [],
             "statusCards": [],
         }
+    if _is_known_missing(cache_key):
+        raise HTTPException(status_code=404, detail="Flight not found")
 
     db = get_db()
 
     # Reuse parallel data fetching (only need fs, pl, reservations, trip_reports for tree)
-    data = _fetch_dashboard_data_parallel(
+    data = await _fetch_dashboard_data_parallel(
         db, flight_number, origin, date, snapshot_sequence)
 
     fs = data.get("flight_status")
@@ -2103,10 +2159,12 @@ def get_flight_tree(
     trip_report_doc = data.get("trip_reports")
 
     if not fs and not pl:
+        _remember_missing(cache_key)
         raise HTTPException(status_code=404, detail="Flight not found")
 
-    payload = _build_dashboard_payload(fs, pl, origin, date, {},
-                                       reservation_doc, trip_report_doc, None)
+    payload = await run_in_threadpool(
+        _build_dashboard_payload, fs, pl, origin, date, {},
+        reservation_doc, trip_report_doc, None)
     return payload.get("tree") or {
         "title": "Aircraft Humans Breakdown Tree",
         "badge": "Sabre Live",
