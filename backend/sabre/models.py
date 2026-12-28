@@ -128,6 +128,16 @@ class ReservationSegment(BaseModel):
     status: str = ""
 
 
+class ReservationSeat(BaseModel):
+    """Pre-reserved seat on one leg of a passenger's itinerary."""
+
+    seatNumber: str = ""
+    seatStatusCode: str = ""
+    seatTypeCode: str = ""
+    seatBoardPoint: str = ""
+    seatOffPoint: str = ""
+
+
 class ReservationPassenger(BaseModel):
     """Passenger within a reservation."""
 
@@ -138,7 +148,11 @@ class ReservationPassenger(BaseModel):
     gender: str = ""
     dateOfBirth: str = ""
     nationality: str = ""
+    # Seat on the leg boarding at the document's departureAirport.
     seatNumber: str = ""
+    seatBoardPoint: str = ""
+    seatOffPoint: str = ""
+    preReservedSeats: list[ReservationSeat] = Field(default_factory=list)
     frequentFlyerNumber: str = ""
     frequentFlyerAirline: str = ""
 
