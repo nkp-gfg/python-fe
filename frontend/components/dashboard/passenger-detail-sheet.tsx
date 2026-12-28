@@ -462,7 +462,8 @@ function PassengerDetailContent({
   if (error) {
     return (
       <div className="rounded-md border border-destructive/20 bg-destructive/10 p-6 text-center text-sm text-destructive">
-        Failed to load passenger details. The Sabre session may have expired.
+        Failed to load passenger details.
+        <div className="mt-1 text-xs">{error.message}</div>
       </div>
     );
   }

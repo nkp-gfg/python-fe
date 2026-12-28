@@ -11,6 +11,8 @@ from backend.feeder.converter import convert_passenger_data
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["passengers"])
 
+SABRE_SUCCESS_STATUSES = {"Success", "PartialSuccess"}
+
 
 def _strip_id(doc):
     if doc:
@@ -529,4 +531,17 @@ def get_passenger_detail(
 
     result = convert_passenger_data(
         raw_data, airline, flight_number, date, origin)
+
+    # An empty profile is only a real answer when Sabre reported success;
+    # otherwise the lookup was rejected and the caller must see why.
+    if not result["passengers"] and result["status"] not in SABRE_SUCCESS_STATUSES:
+        messages = "; ".join(
+            e["message"] for e in result["errors"] if e.get("message"))
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                f"Sabre GetPassengerData {result['status'] or 'returned no Result status'}"
+                + (f": {messages}" if messages else "")
+            ),
+        )
     return result
