@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { format, subDays, parseISO, parse } from "date-fns";
+import { format, subDays, parse, isValid } from "date-fns";
 import {
   ArrowLeft,
   ArrowRight,
@@ -310,6 +310,17 @@ function buildMultiLineAreaOption(
 /* ─────────── cabin labels ─────────── */
 const CABIN_LABELS: Record<string, string> = { Y: "Economy", J: "Business" };
 
+/** Parses a strict YYYY-MM-DD string to a real calendar day, or returns null. */
+function parseQueryDate(value: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = parse(value, "yyyy-MM-dd", new Date());
+  return isValid(parsed) && format(parsed, "yyyy-MM-dd") === value ? parsed : null;
+}
+
+function safeFormat(date: Date, pattern: string, fallback: Date): string {
+  return format(isValid(date) ? date : fallback, pattern);
+}
+
 export default function AnalyticsPage() {
   const searchParams = useSearchParams();
 
@@ -317,18 +328,15 @@ export default function AnalyticsPage() {
   const urlFlight = searchParams.get("flight") || "";
   const urlOrigin = searchParams.get("origin") || "";
   const urlDestination = searchParams.get("destination") || "";
-  const urlDate = searchParams.get("date") || "";
+  const urlDateParsed = parseQueryDate(searchParams.get("date") || "");
+  const urlDate = urlDateParsed ? format(urlDateParsed, "yyyy-MM-dd") : "";
 
   const defaultTo = new Date();
   const defaultFrom = subDays(defaultTo, 25);
 
   /* ── date state ── */
-  const [dateFrom, setDateFrom] = useState(() =>
-    urlDate ? parseISO(urlDate) : defaultFrom
-  );
-  const [dateTo, setDateTo] = useState(() =>
-    urlDate ? parseISO(urlDate) : defaultTo
-  );
+  const [dateFrom, setDateFrom] = useState(() => urlDateParsed ?? defaultFrom);
+  const [dateTo, setDateTo] = useState(() => urlDateParsed ?? defaultTo);
   const [fromOpen, setFromOpen] = useState(false);
   const [toOpen, setToOpen] = useState(false);
 
@@ -345,8 +353,8 @@ export default function AnalyticsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [calendarOpen, setCalendarOpen] = useState(false);
 
-  const dateFromStr = format(dateFrom, "yyyy-MM-dd");
-  const dateToStr = format(dateTo, "yyyy-MM-dd");
+  const dateFromStr = safeFormat(dateFrom, "yyyy-MM-dd", defaultFrom);
+  const dateToStr = safeFormat(dateTo, "yyyy-MM-dd", defaultTo);
 
   /* ── fetch flights (same data as main screen) ── */
   const { data: flights, isLoading: flightsLoading, refetch: refetchFlights, isFetching: flightsFetching } = useQuery({
@@ -518,7 +526,7 @@ export default function AnalyticsPage() {
                       "border-input bg-background text-foreground hover:bg-accent"
                     )}>
                       <CalendarDays className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{format(dateFrom, "MMM d")}</span>
+                      <span className="truncate">{safeFormat(dateFrom, "MMM d", defaultFrom)}</span>
                     </button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start" side="right">
@@ -533,7 +541,7 @@ export default function AnalyticsPage() {
                       "border-input bg-background text-foreground hover:bg-accent"
                     )}>
                       <CalendarDays className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{format(dateTo, "MMM d")}</span>
+                      <span className="truncate">{safeFormat(dateTo, "MMM d", defaultTo)}</span>
                     </button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start" side="right">
