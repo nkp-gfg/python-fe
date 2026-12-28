@@ -446,6 +446,7 @@ def _categorize_event(change_type: str) -> str:
         "CABIN_CHANGE": "upgrade",
         "CLASS_CHANGE": "upgrade",
         "UPGRADE_CONFIRMED": "upgrade",
+        "UPGRADE_REQUEST": "upgrade",
         "SEAT_CHANGE": "seat",
         "BAG_COUNT_CHANGE": "baggage",
         "PAX_TYPE_CHANGE": "booking",
@@ -518,7 +519,14 @@ def _describe_event(change: dict) -> str:
         return f"Queue position: {old_val} → {new_val}"
 
     if change_type == "UPGRADE_CONFIRMED":
+        if change.get("field") == "cabin":
+            return f"Upgrade confirmed to cabin {new_val}"
         return f"Upgrade confirmed to class {new_val}"
+
+    if change_type == "UPGRADE_REQUEST":
+        if old_val:
+            return f"Upgrade priority changed: {old_val} → {new_val}"
+        return f"Upgrade requested: {new_val}"
 
     if change_type == "LOYALTY_STATUS_ADDED":
         return f"Loyalty status added: {new_val}"
@@ -736,7 +744,8 @@ def get_activity_feed(
         category_map = {
             "boarding": ["BOARDED"],
             "checkin": ["CHECKED_IN"],
-            "upgrade": ["CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED"],
+            "upgrade": ["CABIN_CHANGE", "CLASS_CHANGE", "UPGRADE_CONFIRMED",
+                        "UPGRADE_REQUEST"],
             "flight": ["STATUS_CHANGE", "GATE_CHANGE", "TERMINAL_CHANGE"],
             "standby": ["PRIORITY_CHANGE"],
             "seat": ["SEAT_CHANGE"],
