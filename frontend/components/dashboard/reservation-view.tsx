@@ -18,7 +18,7 @@ import {
 import { format } from "date-fns";
 import { fetchReservations } from "@/lib/api";
 import { useDebounce } from "@/lib/hooks";
-import type { Reservation } from "@/lib/types";
+import type { Reservation, ReservationTravelerGroup } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -46,6 +46,19 @@ function formatDate(d: string): string {
   }
 }
 
+const GROUP_TYPE_LABELS: Record<string, string> = {
+  Corporate: "Corporate Grp",
+  BlockedSpaceGroup: "Blocked Space",
+  ZGroup: "Z Group",
+};
+
+function groupSummary(g: ReservationTravelerGroup): string {
+  const parts: string[] = [];
+  if (g.numInGroup != null) parts.push(`${g.numInGroup} in group`);
+  if (g.numberOfSeatsRemaining != null) parts.push(`${g.numberOfSeatsRemaining} seats unnamed`);
+  return parts.join(" · ");
+}
+
 function ReservationCard({
   reservation,
   expanded,
@@ -56,6 +69,14 @@ function ReservationCard({
   onToggle: () => void;
 }) {
   const r = reservation;
+  const groups = r.travelerGroups ?? [];
+  const partyLabels = [
+    ...groups.map((g) => {
+      const summary = groupSummary(g);
+      return `${g.name || GROUP_TYPE_LABELS[g.groupType] || g.groupType}${summary ? ` (${summary})` : ""}`;
+    }),
+    ...(r.passengers ?? []).map((p) => `${p.lastName}, ${p.firstName}`),
+  ];
   return (
     <Card className="overflow-hidden">
       <button
@@ -94,10 +115,10 @@ function ReservationCard({
             />
           </div>
           <div className="flex gap-3 text-xs text-muted-foreground">
-            {(r.passengers ?? []).slice(0, 3).map((p, i) => (
-              <span key={i}>{p.lastName}, {p.firstName}</span>
+            {partyLabels.slice(0, 3).map((label, i) => (
+              <span key={i}>{label}</span>
             ))}
-            {(r.passengers ?? []).length > 3 && <span>+{(r.passengers ?? []).length - 3} more</span>}
+            {partyLabels.length > 3 && <span>+{partyLabels.length - 3} more</span>}
           </div>
         </CardHeader>
       </button>
@@ -123,6 +144,19 @@ function ReservationCard({
                 </TableRow>
               </TableHeader>
               <TableBody>
+                {groups.map((g, i) => (
+                  <TableRow key={`grp-${i}`} className="bg-violet-500/5">
+                    <TableCell className="font-medium text-sm">{g.name || "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="text-[10px] border-violet-300 text-violet-600">
+                        {GROUP_TYPE_LABELS[g.groupType] ?? g.groupType}
+                      </Badge>
+                    </TableCell>
+                    <TableCell colSpan={6} className="text-xs text-muted-foreground">
+                      {groupSummary(g) || "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
                 {(r.passengers ?? []).map((p, i) => (
                   <TableRow key={i}>
                     <TableCell className="font-medium text-sm">{p.lastName}, {p.firstName}</TableCell>
@@ -372,6 +406,7 @@ export function ReservationView({ flightNumber, origin, date, snapshotSequence }
     return reservations.filter(
       (r) =>
         r.pnr.toLowerCase().includes(q) ||
+        (r.travelerGroups ?? []).some((g) => g.name.toLowerCase().includes(q)) ||
         r.passengers.some(
           (p) =>
             p.lastName.toLowerCase().includes(q) ||
