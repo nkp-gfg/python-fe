@@ -31,11 +31,14 @@ def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_seq
             departure_date=date,
         )
     else:
-        res_query = {"flightNumber": flight_number}
-        if date:
-            res_query["departureDate"] = date
         res_doc = db["reservations"].find_one(
-            res_query, sort=[("fetchedAt", -1)])
+            {
+                "flightNumber": flight_number,
+                "departureAirport": origin,
+                "departureDate": date,
+            },
+            sort=[("fetchedAt", -1)],
+        )
     lookup = {}
     if res_doc:
         for rv in res_doc.get("reservations", []):
@@ -105,8 +108,8 @@ def get_passengers(
     nat_lookup = _build_nationality_lookup(
         db,
         flight_number,
-        date,
-        origin=origin,
+        doc.get("departureDate") or date,
+        origin=doc.get("origin") or origin,
         snapshot_sequence=snapshot_sequence,
     )
     passengers = doc.get("passengers", [])

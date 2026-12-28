@@ -52,6 +52,7 @@ def find_missing_pnrs(date: str) -> dict:
                     "$expr": {
                         "$and": [
                             {"$eq": ["$flightNumber", "$$fn"]},
+                            {"$eq": ["$departureAirport", "$$orig"]},
                             {"$eq": ["$departureDate", date]},
                         ]
                     }
