@@ -21,6 +21,20 @@ export type EChartProps = {
   ariaLabel?: string
 }
 
+function applyLatest(
+  chart: EChartInstance,
+  { option, loading, setOptionOpts }: Pick<EChartProps, "option" | "loading" | "setOptionOpts">,
+) {
+  if (loading) {
+    chart.showLoading()
+    return
+  }
+
+  chart.hideLoading()
+  chart.setOption(option, setOptionOpts)
+  chart.resize()
+}
+
 function EChartInner({
   option,
   className,
@@ -34,6 +48,8 @@ function EChartInner({
   const hostRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<EChartInstance | null>(null)
   const echartsRef = useRef<typeof import("echarts") | null>(null)
+  // Props can change while import("echarts") is pending; init must draw the latest ones.
+  const latestRef = useRef({ option, loading, setOptionOpts })
 
   useEffect(() => {
     const host = hostRef.current
@@ -52,14 +68,7 @@ function EChartInner({
       })
       resizeObserver.observe(host)
 
-      // Apply initial option
-      if (loading) {
-        chart.showLoading()
-      } else {
-        chart.hideLoading()
-        chart.setOption(option, setOptionOpts)
-        chart.resize()
-      }
+      applyLatest(chart, latestRef.current)
 
       // Store cleanup for the resize observer
       ;(host as HTMLDivElement & { __ro?: ResizeObserver }).__ro = resizeObserver
@@ -74,20 +83,13 @@ function EChartInner({
         chartRef.current = null
       }
     }
-  }, [initOptions]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [initOptions])
 
   useEffect(() => {
+    latestRef.current = { option, loading, setOptionOpts }
     const chart = chartRef.current
     if (!chart) return
-
-    if (loading) {
-      chart.showLoading()
-      return
-    }
-
-    chart.hideLoading()
-    chart.setOption(option, setOptionOpts)
-    chart.resize()
+    applyLatest(chart, latestRef.current)
   }, [loading, option, setOptionOpts])
 
   return (
