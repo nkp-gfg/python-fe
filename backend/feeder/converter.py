@@ -307,6 +307,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "passengerId": p.get("PassengerID", ""),
             "lineNumber": _safe_int(p.get("LineNumber")),
             "priorityCode": p.get("PriorityCode", ""),
+            "upgradeCode": p.get("UpgradeCode") or "",
             "bookingClass": p.get("BookingClass", ""),
             "desiredBookingClass": p.get("DesiredBookingClass", ""),
             "cabin": p.get("Cabin", ""),
@@ -395,6 +396,50 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
         "passengers": passengers,
         "_raw": raw_data,
     }
+    return doc
+
+
+def is_upgrade_request(passenger):
+    """True when a normalized passenger is waiting on an upgrade.
+
+    Sabre carries the upgrade priority in UpgradeCode (e.g. J06, J07, UPG)
+    independently of PriorityCode, which may be empty or a staff standby code.
+    A PriorityCode of UPG is also treated as an upgrade request.
+    """
+    return bool(passenger.get("upgradeCode")) or passenger.get("priorityCode") == "UPG"
+
+
+def ensure_upgrade_codes(doc):
+    """Fill passengers[].upgradeCode from _raw for passenger_list documents
+    stored before upgradeCode was normalized."""
+    passengers = doc.get("passengers") or []
+    missing = [p for p in passengers if "upgradeCode" not in p]
+    raw = doc.get("_raw")
+    if not missing or not raw:
+        return doc
+
+    def key(pnr, last_name, first_name, line_number):
+        return (pnr or "", last_name or "", first_name or "", _safe_int(line_number))
+
+    raw_pax = _ensure_list(
+        (_strip_ns(raw).get("PassengerInfoList") or {}).get("PassengerInfo", [])
+    )
+    codes = {}
+    for rp in raw_pax:
+        if not isinstance(rp, dict):
+            continue
+        name = rp.get("Name_Details") or {}
+        pnr_raw = rp.get("PNRLocator")
+        pnr = pnr_raw.get("#text", "") if isinstance(
+            pnr_raw, dict) else str(pnr_raw or "")
+        codes[key(pnr, name.get("LastName"), name.get("FirstName"),
+                  rp.get("LineNumber"))] = rp.get("UpgradeCode") or ""
+
+    for p in missing:
+        code = codes.get(key(p.get("pnr"), p.get("lastName"),
+                             p.get("firstName"), p.get("lineNumber")))
+        if code:
+            p["upgradeCode"] = code
     return doc
 
 

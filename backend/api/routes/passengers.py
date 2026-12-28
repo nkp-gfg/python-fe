@@ -6,7 +6,11 @@ from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
 from backend.sabre.client import SabreClient, SabreError
-from backend.feeder.converter import convert_passenger_data
+from backend.feeder.converter import (
+    convert_passenger_data,
+    ensure_upgrade_codes,
+    is_upgrade_request,
+)
 
 logger = structlog.get_logger(__name__)
 router = APIRouter(prefix="/flights", tags=["passengers"])
@@ -197,10 +201,11 @@ def get_standby_list(
     """Return the prioritized standby and upgrade queue for a flight.
 
     Passengers are grouped into:
-    - **upgrade**: Revenue passengers with a PriorityCode indicating upgrade
-      (e.g. UPG). Sorted by lineNumber.
-    - **standby**: Non-revenue / staff passengers on the standby list
-      (PriorityCode like B01, B02, etc.). Sorted by seniorityDate then lineNumber.
+    - **upgrade**: Passengers with a Sabre UpgradeCode (e.g. J06, J07, UPG)
+      or a PriorityCode of UPG. Sorted by lineNumber.
+    - **standby**: Passengers with any other PriorityCode (staff codes like
+      B01, B3, etc.). Sorted by seniorityDate then lineNumber. A staff
+      passenger who also has an UpgradeCode appears in both lists.
 
     Only passengers who are NOT yet checked-in are included (pending clearance).
     """
@@ -227,14 +232,16 @@ def get_standby_list(
     if not doc:
         raise HTTPException(status_code=404, detail="Passenger list not found")
 
-    passengers = doc.get("passengers", [])
+    passengers = ensure_upgrade_codes(doc).get("passengers", [])
 
     upgrade_list = []
     standby_list = []
 
     for p in passengers:
-        priority = p.get("priorityCode", "")
-        if not priority:
+        priority = p.get("priorityCode") or ""
+        is_upgrade = is_upgrade_request(p)
+        is_standby = bool(priority) and priority != "UPG"
+        if not is_upgrade and not is_standby:
             continue
 
         entry = {
@@ -243,6 +250,7 @@ def get_standby_list(
             "pnr": p.get("pnr", ""),
             "lineNumber": p.get("lineNumber", 0),
             "priorityCode": priority,
+            "upgradeCode": p.get("upgradeCode") or "",
             "bookingClass": p.get("bookingClass", ""),
             "desiredBookingClass": p.get("desiredBookingClass", ""),
             "cabin": p.get("cabin", ""),
@@ -255,10 +263,10 @@ def get_standby_list(
             "isRevenue": p.get("isRevenue", True),
         }
 
-        if priority == "UPG":
+        if is_upgrade:
             upgrade_list.append(entry)
-        else:
-            standby_list.append(entry)
+        if is_standby:
+            standby_list.append(dict(entry))
 
     # Sort upgrade list by lineNumber
     upgrade_list.sort(key=lambda x: x.get("lineNumber", 0))
