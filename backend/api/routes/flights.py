@@ -198,8 +198,7 @@ def _analyze_passengers(passengers, gender_lookup=None):
         elif is_female:
             result[cabin_key][cat]["female"] += 1
         if has_infant:
-            if cat == "passengers":
-                result[cabin_key][cat]["infants"] += 1
+            result[cabin_key][cat]["infants"] += 1
 
         state_key = "boarded" if p.get("isBoarded") else "checkedIn" if p.get(
             "isCheckedIn") else "booked"
@@ -381,6 +380,7 @@ def _build_tree_payload(analysis, passenger_summary, flight_status=None,
             "subLabel": "Non-Revenue",
             "badges": _tree_badges_all(
                 ("M", es.get("male", 0)), ("F", es.get("female", 0)),
+                ("I", es.get("infants", 0)),
             ),
         },
         {
@@ -404,6 +404,7 @@ def _build_tree_payload(analysis, passenger_summary, flight_status=None,
             "subLabel": "Non-Revenue",
             "badges": _tree_badges_all(
                 ("M", bs.get("male", 0)), ("F", bs.get("female", 0)),
+                ("I", bs.get("infants", 0)),
             ),
         },
         # ── Hidden data nodes (PaxMatrix lookups) ───
