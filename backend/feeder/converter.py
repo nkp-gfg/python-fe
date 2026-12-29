@@ -37,6 +37,52 @@ def _safe_int(val, default=0):
         return default
 
 
+def _node_text(val):
+    """Text of an xmltodict node: a plain value or a dict carrying '#text'."""
+    if isinstance(val, dict):
+        val = val.get("#text")
+    if val is None or isinstance(val, (dict, list)):
+        return ""
+    return str(val).strip()
+
+
+def _first_text(*vals):
+    for val in vals:
+        text = _node_text(val)
+        if text:
+            return text
+    return ""
+
+
+def _convert_bag_tag(bt):
+    """Map a BagTagInfo.ACS element (namespaces stripped) to a bag tag dict.
+
+    Weight lives in WeightAndSize/WeightAndUnit (amount as text, unit as the
+    ``unit`` attribute) and the cities in BagOrigin/BagFinalDestination. The
+    flat Weight/Unit/Origin/Destination names are only a fallback.
+    """
+    weight_and_size = bt.get("WeightAndSize")
+    weight_and_unit = (
+        weight_and_size.get("WeightAndUnit")
+        if isinstance(weight_and_size, dict) else None
+    )
+    schema_unit = (
+        weight_and_unit.get("@unit") if isinstance(weight_and_unit, dict) else None
+    )
+    legacy_weight = bt.get("Weight")
+    legacy_unit = (
+        legacy_weight.get("@unit") if isinstance(legacy_weight, dict) else None
+    )
+    return {
+        "bagTagNumber": _node_text(bt.get("BagTagNumber")),
+        "weight": _first_text(weight_and_unit, legacy_weight),
+        "unit": _first_text(schema_unit, bt.get("Unit"), legacy_unit),
+        "origin": _first_text(bt.get("BagOrigin"), bt.get("Origin")),
+        "destination": _first_text(
+            bt.get("BagFinalDestination"), bt.get("Destination")),
+    }
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -898,17 +944,13 @@ def convert_passenger_data(raw_data, airline, flight_number, departure_date, ori
             )
 
             # Bag tag info
-            bag_tags = []
-            for bt in _ensure_list(
-                (seg.get("BagTagInfoList") or {}).get("BagTagInfo", [])
-            ):
-                bag_tags.append({
-                    "bagTagNumber": bt.get("BagTagNumber", ""),
-                    "weight": bt.get("Weight", ""),
-                    "unit": bt.get("Unit", ""),
-                    "origin": bt.get("Origin", ""),
-                    "destination": bt.get("Destination", ""),
-                })
+            bag_tags = [
+                _convert_bag_tag(bt)
+                for bt in _ensure_list(
+                    (seg.get("BagTagInfoList") or {}).get("BagTagInfo", [])
+                )
+                if isinstance(bt, dict)
+            ]
 
             # VCR info (fare basis, bag allowance)
             vcr_info_list = []
