@@ -182,9 +182,14 @@ def rule_cabin_available_mismatch(passengers, cabin_summary):
             cabin_counts[cab] += 1
 
     for cs in cabin_summary:
+        # Only a value Sabre actually sent can disagree with the manifest.
+        if cs.get("availableSource") in ("derived", "unknown"):
+            continue
         cab = cs.get("cabin", "")
         auth = cs.get("authorized", 0)
-        reported_avail = cs.get("available", 0)
+        reported_avail = cs.get("available")
+        if reported_avail is None:
+            continue
         actual_count = cabin_counts.get(cab, 0)
         expected_avail = auth - actual_count
 

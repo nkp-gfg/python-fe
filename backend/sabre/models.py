@@ -92,7 +92,10 @@ class CabinSummary(BaseModel):
 
     cabin: str = ""
     count: int = 0
-    available: int = 0
+    authorized: int = 0
+    # None when Sabre omits Available and it cannot be derived from Authorized - Count.
+    available: int | None = None
+    availableSource: str = "unknown"
 
 
 class PassengerListResponse(BaseModel):

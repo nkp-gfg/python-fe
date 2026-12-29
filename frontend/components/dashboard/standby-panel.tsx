@@ -26,9 +26,23 @@ interface StandbyPanelProps {
 
 function AvailabilityBar({ cabin }: { cabin: CabinAvailability }) {
   const total = cabin.authorized;
-  const used = total - cabin.available;
-  const pct = total > 0 ? Math.round((used / total) * 100) : 0;
   const avail = cabin.available;
+  if (avail === null || avail === undefined || cabin.availableSource === "unknown") {
+    return (
+      <div className="flex items-center gap-3">
+        <span className="w-8 text-xs font-medium">{cabin.cabin}</span>
+        <div className="flex-1 h-2 rounded-full bg-muted overflow-hidden" />
+        <span
+          className="text-xs text-muted-foreground w-20 text-right"
+          title="Sabre did not report availability for this cabin"
+        >
+          Unknown
+        </span>
+      </div>
+    );
+  }
+  const used = total - avail;
+  const pct = total > 0 ? Math.min(100, Math.max(0, Math.round((used / total) * 100))) : 0;
   return (
     <div className="flex items-center gap-3">
       <span className="w-8 text-xs font-medium">{cabin.cabin}</span>
@@ -41,7 +55,14 @@ function AvailabilityBar({ cabin }: { cabin: CabinAvailability }) {
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="text-xs text-muted-foreground w-20 text-right">
+      <span
+        className="text-xs text-muted-foreground w-20 text-right"
+        title={
+          cabin.availableSource === "derived"
+            ? "Sabre did not report availability; derived from authorized minus booked"
+            : undefined
+        }
+      >
         {used}/{total} ({avail} avail)
       </span>
     </div>

@@ -74,10 +74,15 @@ export interface RouteSummary {
   departureDate: string;
 }
 
+/** "derived" = Authorized - Count because Sabre omitted Available; "unknown" = neither available. */
+export type CabinAvailableSource = "reported" | "derived" | "unknown";
+
 export interface CabinSummary {
   cabin: string;
   count: number;
   authorized: number;
+  available?: number | null;
+  availableSource?: CabinAvailableSource | null;
   destination: string;
 }
 
@@ -579,7 +584,8 @@ export interface CabinAvailability {
   cabin: string;
   destination: string;
   authorized: number;
-  available: number;
+  available: number | null;
+  availableSource?: CabinAvailableSource | null;
 }
 
 export interface StandbyListResponse {
