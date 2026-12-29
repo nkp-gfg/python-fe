@@ -400,6 +400,14 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
 
 # ── Reservations ───────────────────────────────────────────────────────────
 
+def _apis_text(entry, key):
+    """Text of an APIS entry child; empty or attributed elements parse as None/dict."""
+    val = entry.get(key) if isinstance(entry, dict) else None
+    if isinstance(val, dict):
+        val = val.get("#text")
+    return val if isinstance(val, str) else ""
+
+
 def convert_reservations(raw_data, airline, flight_number, departure_airport, departure_date):
     """Convert Trip_SearchRS dict into a clean MongoDB document."""
     data = _strip_ns(raw_data)
@@ -425,34 +433,46 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
         )
         passengers = []
         for px in raw_passengers:
-            # Extract APIS DOCSEntry for gender/DOB/nationality
-            special_requests = px.get("SpecialRequests", {})
-            apis_request = special_requests.get("APISRequest", {})
-            if isinstance(apis_request, list):
-                apis_request = apis_request[0] if apis_request else {}
-            if not isinstance(apis_request, dict):
-                apis_request = {}
-            docs_entries = _ensure_list(apis_request.get("DOCSEntry", []))
+            # APIS: each DOCS/DOCA entry may sit on its own APISRequest sibling
+            special_requests = px.get("SpecialRequests") or {}
+            apis_requests = [
+                a for a in _ensure_list(special_requests.get("APISRequest", []))
+                if isinstance(a, dict)
+            ]
+            docs_entries = [
+                e for a in apis_requests
+                for e in _ensure_list(a.get("DOCSEntry", []))
+                if isinstance(e, dict)
+            ]
+            doca_entries = [
+                e for a in apis_requests
+                for e in _ensure_list(a.get("DOCAEntry", []))
+                if isinstance(e, dict)
+            ]
+
             gender = ""
             date_of_birth = ""
             nationality = ""
             for doc_entry in docs_entries:
-                if isinstance(doc_entry, dict):
-                    g = doc_entry.get("Gender", "")
-                    if g:
-                        gender = g
-                        date_of_birth = doc_entry.get("DateOfBirth", "")
-                        nationality = doc_entry.get(
-                            "DocumentNationalityCountry", "")
-                        break
+                g = _apis_text(doc_entry, "Gender")
+                if g:
+                    gender = g
+                    date_of_birth = _apis_text(doc_entry, "DateOfBirth")
+                    nationality = _apis_text(
+                        doc_entry, "DocumentNationalityCountry")
+                    break
+
+            travel_doc = next(
+                (e for e in docs_entries if _apis_text(e, "DocumentNumber")),
+                docs_entries[0] if docs_entries else {},
+            )
 
             # DOCA — destination address (APIS requirement)
-            doca_entry = apis_request.get("DOCAEntry", {})
-            if isinstance(doca_entry, list):
-                doca_entry = doca_entry[0] if doca_entry else {}
-            doca_address = ""
-            if isinstance(doca_entry, dict):
-                doca_address = doca_entry.get("FreeText", "")
+            doca_address = next(
+                (_apis_text(e, "FreeText")
+                 for e in doca_entries if _apis_text(e, "FreeText")),
+                "",
+            )
 
             # Extract pre-reserved seat (expanded)
             seats = px.get("Seats") or {}
@@ -525,6 +545,11 @@ def convert_reservations(raw_data, airline, flight_number, departure_airport, de
                 "gender": gender,
                 "dateOfBirth": date_of_birth,
                 "nationality": nationality,
+                "documentType": _apis_text(travel_doc, "DocumentType"),
+                "countryOfIssue": _apis_text(travel_doc, "CountryOfIssue"),
+                "documentNumber": _apis_text(travel_doc, "DocumentNumber"),
+                "documentExpirationDate": _apis_text(
+                    travel_doc, "DocumentExpirationDate"),
                 "seatNumber": seat_number,
                 "seatStatusCode": seat_status_code,
                 "seatTypeCode": seat_type_code,

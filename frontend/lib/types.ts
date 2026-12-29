@@ -839,6 +839,10 @@ export interface ReservationPassenger {
   gender: string;
   dateOfBirth: string;
   nationality: string;
+  documentType?: string;
+  countryOfIssue?: string;
+  documentNumber?: string;
+  documentExpirationDate?: string;
   seatNumber: string;
   frequentFlyerNumber: string;
   frequentFlyerAirline: string;
