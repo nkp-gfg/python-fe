@@ -41,6 +41,15 @@ def _find_latest_snapshot(db, flight_number, origin, date, snapshot_type):
     return db["snapshots"].find_one(query, sort=[("sequenceNumber", -1)])
 
 
+def _restore_key(snapshot_type, snap):
+    return "|".join(str(part) for part in (
+        snapshot_type,
+        snap.get("flightNumber"),
+        snap.get("origin"),
+        snap.get("departureDate"),
+    ))
+
+
 def _passenger_metrics(data):
     passengers = data.get("passengers", []) if isinstance(data, dict) else []
     checked_in = sum(1 for p in passengers if p.get("isCheckedIn"))
@@ -257,7 +266,7 @@ def restore_snapshot_version(
     origin: str = Query(None),
     date: str = Query(None),
 ):
-    """Restore selected snapshot version by writing it as newest legacy documents."""
+    """Restore selected snapshot version as the newest legacy document of each type."""
     validate_date(date)
     validate_origin(origin)
     if snapshot_sequence < 1:
@@ -284,11 +293,16 @@ def restore_snapshot_version(
         if not isinstance(data, dict):
             continue
 
+        restore_key = _restore_key(snapshot_type, snap)
         data.pop("_id", None)
         data.pop("_raw", None)
         data["fetchedAt"] = now_iso
+        data["restoreKey"] = restore_key
 
-        db[target_collection].insert_one(data)
+        # One restored document per flight and snapshot type, replaced in place,
+        # so repeated restores cannot grow the live collections.
+        db[target_collection].replace_one(
+            {"restoreKey": restore_key}, data, upsert=True)
         restored.append({
             "snapshotType": snapshot_type,
             "targetCollection": target_collection,
