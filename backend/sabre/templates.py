@@ -273,6 +273,7 @@ PASSENGER_DATA = """<?xml version="1.0" encoding="UTF-8"?>
                     <Passenger>
                         <LastName>{last_name}</LastName>
                         {first_name_element}
+                        {passenger_id_element}
                         {pnr_element}
                     </Passenger>
                 </PassengerList>

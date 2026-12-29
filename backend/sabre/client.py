@@ -13,6 +13,7 @@ import re
 import time
 import uuid
 from datetime import datetime, timezone
+from xml.sax.saxutils import escape as xml_escape
 
 import requests
 import structlog
@@ -288,26 +289,32 @@ class SabreClient:
     # ── Passenger Data (per-passenger detail) ─────────────────────────────
 
     def get_passenger_data(self, airline, flight_number, departure_date, origin,
-                           last_name, first_name=None, pnr=None):
+                           last_name, first_name=None, pnr=None, passenger_id=None):
         """
         Call GetPassengerDataRQ for detailed per-passenger data.
-        Looks up by LastName + optional FirstName + optional PNR within a flight itinerary.
+        Looks up by LastName + optional FirstName + optional PassengerID + optional
+        PNR within a flight itinerary. PassengerID pins the request to one person
+        when several travelers share a record locator and last name.
         Returns (parsed_body_dict, raw_xml_string, request_meta).
         """
         first_name_element = ""
         if first_name:
-            first_name_element = f'<FirstName>{first_name}</FirstName>'
+            first_name_element = f'<FirstName>{xml_escape(first_name)}</FirstName>'
+        passenger_id_element = ""
+        if passenger_id:
+            passenger_id_element = f'<PassengerID>{xml_escape(passenger_id)}</PassengerID>'
         pnr_element = ""
         if pnr:
-            pnr_element = f'<PNRLocator>{pnr}</PNRLocator>'
+            pnr_element = f'<PNRLocator>{xml_escape(pnr)}</PNRLocator>'
         body = templates.PASSENGER_DATA.format(
             **self._common_vars(),
-            airline=airline,
-            flight_number=flight_number,
-            departure_date=departure_date,
-            origin=origin,
-            last_name=last_name,
+            airline=xml_escape(airline),
+            flight_number=xml_escape(flight_number),
+            departure_date=xml_escape(departure_date),
+            origin=xml_escape(origin),
+            last_name=xml_escape(last_name),
             first_name_element=first_name_element,
+            passenger_id_element=passenger_id_element,
             pnr_element=pnr_element,
         )
         xml_text, http_status, duration_ms, request_xml = self._post(

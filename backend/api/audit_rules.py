@@ -20,7 +20,8 @@ WARNING = "warning"
 INFO = "info"
 
 
-def _alert(rule_id, severity, message, pnr=None, passenger_name=None, details=None):
+def _alert(rule_id, severity, message, pnr=None, passenger_name=None, details=None,
+           passenger_id=None):
     """Create an audit alert dict."""
     alert = {
         "ruleId": rule_id,
@@ -31,6 +32,8 @@ def _alert(rule_id, severity, message, pnr=None, passenger_name=None, details=No
         alert["pnr"] = pnr
     if passenger_name:
         alert["passengerName"] = passenger_name
+    if passenger_id:
+        alert["passengerId"] = passenger_id
     if details:
         alert["details"] = details
     return alert
@@ -75,6 +78,7 @@ def rule_desired_upgrade_not_processed(passengers, changes):
                     f"Desired upgrade to {desired} but still in {cabin} cabin (boarded)",
                     pnr=pnr,
                     passenger_name=_pax_name(p),
+                    passenger_id=p.get("passengerId"),
                     details={
                         "currentCabin": cabin,
                         "bookingClass": booking,
@@ -98,6 +102,7 @@ def rule_boarded_without_checkin(passengers):
                 "Passenger boarded without being checked in",
                 pnr=p.get("pnr"),
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
             ))
     return alerts
 
@@ -113,6 +118,7 @@ def rule_boarded_without_boarding_pass(passengers):
                 "Passenger boarded without a boarding pass",
                 pnr=p.get("pnr"),
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
             ))
     return alerts
 
@@ -218,6 +224,7 @@ def rule_boarded_without_docs(passengers):
                     "Boarded passenger missing DOCS (travel document data)",
                     pnr=p.get("pnr"),
                     passenger_name=_pax_name(p),
+                    passenger_id=p.get("passengerId"),
                     details={"editCodes": list(codes)},
                 ))
     return alerts
@@ -234,6 +241,7 @@ def rule_checkedin_without_boarding_pass(passengers):
                 "Checked-in but no boarding pass issued",
                 pnr=p.get("pnr"),
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
             ))
     return alerts
 
@@ -318,6 +326,7 @@ def rule_upgrade_queue_skipped(passengers, changes):
                         f"{_pax_name(upg)} (line {upg_line}, seniority {upg_seniority}) was upgraded",
                         pnr=skipped.get("pnr"),
                         passenger_name=_pax_name(skipped),
+                        passenger_id=skipped.get("passengerId"),
                         details={
                             "skippedLine": skip_line,
                             "skippedSeniority": skip_seniority,
@@ -368,6 +377,7 @@ def rule_informal_cabin_move(passengers, changes):
                 f"bookingClass={p.get('bookingClass')})",
                 pnr=pnr,
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
                 details={
                     "currentCabin": p.get("cabin"),
                     "bookingClass": p.get("bookingClass"),
@@ -405,6 +415,7 @@ def rule_staff_in_premium_no_upgrade(passengers, changes):
                 f"Staff passenger in {p.get('cabin')} cabin with no upgrade event on record",
                 pnr=pnr,
                 passenger_name=_pax_name(p),
+                passenger_id=p.get("passengerId"),
                 details={
                     "cabin": p.get("cabin"),
                     "bookingClass": p.get("bookingClass"),
