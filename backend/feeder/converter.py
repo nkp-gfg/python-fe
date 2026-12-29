@@ -37,6 +37,18 @@ def _safe_int(val, default=0):
         return default
 
 
+def _is_standby_passenger(passenger_type, priority_code, indicators):
+    """Sabre sends PassengerType F (full fare) or E (employee), so standby is
+    identified by a non-revenue passenger holding a priority code; UPG is the
+    upgrade queue, not standby. Type S is honoured when it does appear."""
+    if str(passenger_type or "").strip().upper() == "S":
+        return True
+    priority = str(priority_code or "").strip().upper()
+    if not priority or priority == "UPG":
+        return False
+    return "NonRevenue" in indicators
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -313,7 +325,9 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
             "seat": p.get("Seat", ""),
             "destination": p.get("Destination", ""),
             "passengerType": p.get("PassengerType", ""),
-            "isStandby": p.get("PassengerType", "") == "S",
+            "isStandby": _is_standby_passenger(
+                p.get("PassengerType"), p.get("PriorityCode"), indicators
+            ),
             "corpId": p.get("CorpID", ""),
             "seniorityDate": p.get("SeniorityDate", ""),
             "bagCount": _safe_int(p.get("BagCount")),
