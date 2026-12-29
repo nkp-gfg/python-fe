@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { fetchAudit } from "@/lib/api";
-import type { AuditAlert, AuditSeverity } from "@/lib/types";
+import type { AuditAlert, AuditSeverity, PassengerSelection } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
@@ -22,7 +22,7 @@ interface AuditPanelProps {
   flightNumber: string;
   origin: string;
   date: string;
-  onSelectPassenger?: (pnr: string) => void;
+  onSelectPassenger?: (selection: PassengerSelection) => void;
 }
 
 type FilterSeverity = "all" | AuditSeverity;
@@ -77,7 +77,17 @@ const RULE_LABELS: Record<string, string> = {
   STAFF_PREMIUM_NO_UPGRADE: "Staff in Premium (No Upgrade)",
 };
 
-function AlertRow({ alert, onSelectPassenger }: { alert: AuditAlert; onSelectPassenger?: (pnr: string) => void }) {
+function alertSelection(alert: AuditAlert): PassengerSelection {
+  const [lastName, firstName] = (alert.passengerName || "").split("/");
+  return {
+    pnr: alert.pnr!,
+    passengerId: alert.passengerId,
+    lastName: lastName || undefined,
+    firstName: firstName || undefined,
+  };
+}
+
+function AlertRow({ alert, onSelectPassenger }: { alert: AuditAlert; onSelectPassenger?: (selection: PassengerSelection) => void }) {
   const [expanded, setExpanded] = useState(false);
   const config = SEVERITY_CONFIG[alert.severity];
   const Icon = config.icon;
@@ -101,12 +111,12 @@ function AlertRow({ alert, onSelectPassenger }: { alert: AuditAlert; onSelectPas
                 className="text-xs font-mono text-primary hover:underline cursor-pointer"
                 onClick={(e) => {
                   e.stopPropagation();
-                  onSelectPassenger?.(alert.pnr!);
+                  onSelectPassenger?.(alertSelection(alert));
                 }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.stopPropagation();
-                    onSelectPassenger?.(alert.pnr!);
+                    onSelectPassenger?.(alertSelection(alert));
                   }
                 }}
               >

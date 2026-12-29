@@ -214,9 +214,19 @@ export function fetchPassengerDetail(
   origin: string,
   date: string,
   airline = "GF",
+  passengerId?: string | null,
+  name?: { lastName?: string | null; firstName?: string | null },
 ): Promise<PassengerDetailResponse> {
   const params = new URLSearchParams({ origin, date, airline });
-  return get<PassengerDetailResponse>(`/flights/${flightNumber}/passengers/${pnr}/detail?${params}`);
+  if (passengerId) {
+    params.set("passenger_id", passengerId);
+  } else if (name?.lastName) {
+    params.set("last_name", name.lastName);
+    if (name.firstName) params.set("first_name", name.firstName);
+  }
+  return get<PassengerDetailResponse>(
+    `/flights/${flightNumber}/passengers/${encodeURIComponent(pnr)}/detail?${params}`,
+  );
 }
 
 // --- Changes ---

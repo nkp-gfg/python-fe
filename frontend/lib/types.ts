@@ -728,7 +728,17 @@ export interface PassengerDetailResponse {
   completionStatus: string;
   errors: { code: string; message: string }[];
   totalPassengers: number;
+  /** The requested traveler; always `passengers[0]`. */
+  selectedPassengerId?: string;
   passengers: DetailedPassenger[];
+}
+
+/** One traveler picked in the UI. A PNR alone can cover several travelers. */
+export interface PassengerSelection {
+  pnr: string;
+  passengerId?: string | null;
+  lastName?: string | null;
+  firstName?: string | null;
 }
 
 // --- Change Types ---
@@ -1425,6 +1435,7 @@ export interface AuditAlert {
   message: string;
   pnr?: string;
   passengerName?: string;
+  passengerId?: string;
   details?: Record<string, unknown>;
 }
 

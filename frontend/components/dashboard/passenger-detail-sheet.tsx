@@ -114,6 +114,33 @@ interface PassengerDetailSheetProps {
   origin: string;
   date: string;
   pnr: string | null;
+  passengerId?: string | null;
+  lastName?: string | null;
+  firstName?: string | null;
+}
+
+function normName(value: string | null | undefined): string {
+  return (value || "").trim().toUpperCase();
+}
+
+function findSelectedPassenger(
+  passengers: DetailedPassenger[],
+  passengerId?: string | null,
+  lastName?: string | null,
+  firstName?: string | null,
+): DetailedPassenger | undefined {
+  if (passengerId) {
+    return passengers.find((p) => normName(p.passengerId) === normName(passengerId));
+  }
+  if (lastName) {
+    return passengers.find(
+      (p) =>
+        normName(p.lastName) === normName(lastName) &&
+        (!firstName || normName(p.firstName) === normName(firstName)),
+    );
+  }
+  // Without an identity the backend only answers for a single-traveler PNR.
+  return passengers[0];
 }
 
 function DocsSection({ docs }: { docs: DocsData }) {
@@ -438,15 +465,22 @@ function PassengerDetailContent({
   origin,
   date,
   pnr,
+  passengerId,
+  lastName,
+  firstName,
 }: {
   flightNumber: string;
   origin: string;
   date: string;
   pnr: string;
+  passengerId?: string | null;
+  lastName?: string | null;
+  firstName?: string | null;
 }) {
   const { data, isLoading, error } = useQuery({
-    queryKey: ["passengerDetail", flightNumber, pnr, origin, date],
-    queryFn: () => fetchPassengerDetail(flightNumber, pnr, origin, date),
+    queryKey: ["passengerDetail", flightNumber, pnr, origin, date, passengerId ?? null, lastName ?? null, firstName ?? null],
+    queryFn: () =>
+      fetchPassengerDetail(flightNumber, pnr, origin, date, "GF", passengerId, { lastName, firstName }),
     enabled: !!pnr,
   });
 
@@ -462,7 +496,8 @@ function PassengerDetailContent({
   if (error) {
     return (
       <div className="rounded-md border border-destructive/20 bg-destructive/10 p-6 text-center text-sm text-destructive">
-        Failed to load passenger details. The Sabre session may have expired.
+        Failed to load passenger details.{" "}
+        {error instanceof Error && error.message ? error.message : "The Sabre session may have expired."}
       </div>
     );
   }
@@ -475,7 +510,15 @@ function PassengerDetailContent({
     );
   }
 
-  const pax = data.passengers[0];
+  const pax = findSelectedPassenger(data.passengers, passengerId, lastName, firstName);
+
+  if (!pax) {
+    return (
+      <div className="rounded-md border border-destructive/20 bg-destructive/10 p-6 text-center text-sm text-destructive">
+        Sabre did not return the selected passenger on PNR {pnr}.
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 pb-8">
@@ -560,6 +603,9 @@ export function PassengerDetailSheet({
   origin,
   date,
   pnr,
+  passengerId,
+  lastName,
+  firstName,
 }: PassengerDetailSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -576,6 +622,9 @@ export function PassengerDetailSheet({
             origin={origin}
             date={date}
             pnr={pnr}
+            passengerId={passengerId}
+            lastName={lastName}
+            firstName={firstName}
           />
         )}
       </SheetContent>
