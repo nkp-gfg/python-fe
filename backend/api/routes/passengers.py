@@ -273,7 +273,8 @@ def get_standby_list(
             "cabin": cs.get("cabin", ""),
             "destination": cs.get("destination", ""),
             "authorized": cs.get("authorized", 0),
-            "available": cs.get("available", 0),
+            "available": cs.get("available"),
+            "availableSource": cs.get("availableSource"),
         })
 
     return {

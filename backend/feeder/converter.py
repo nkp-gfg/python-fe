@@ -37,6 +37,47 @@ def _safe_int(val, default=0):
         return default
 
 
+def _optional_int(val):
+    """Parse an optional XML integer; None when the element is absent or not numeric."""
+    if isinstance(val, dict):
+        val = val.get("#text")
+    if val is None:
+        return None
+    try:
+        return int(str(val).strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def _cabin_availability(ci):
+    """Return (available, source) for a GetPassengerListRS CabinInfo.
+
+    Available is optional in the Sabre schema and Gulf Air responses omit it,
+    so a missing element must not be read as zero open seats. Without it, open
+    seats are Authorized - Count; if either is also missing they are unknown.
+    """
+    reported = _optional_int(ci.get("Available"))
+    if reported is not None:
+        return reported, "reported"
+    count = _optional_int(ci.get("Count"))
+    authorized = _optional_int(ci.get("Authorized"))
+    if count is not None and authorized is not None:
+        return authorized - count, "derived"
+    return None, "unknown"
+
+
+def _cabin_summary_entry(ci):
+    available, source = _cabin_availability(ci)
+    return {
+        "cabin": ci.get("Cabin", ""),
+        "count": _safe_int(ci.get("Count")),
+        "authorized": _safe_int(ci.get("Authorized")),
+        "available": available,
+        "availableSource": source,
+        "destination": ci.get("Destination", ""),
+    }
+
+
 def _combine_datetime(date_val, time_val):
     """Combine date and time parts into ISO string, returning '' if both empty."""
     d = (date_val or "").strip()
@@ -235,16 +276,7 @@ def convert_passenger_list(raw_data, airline, flight_number, departure_date, ori
     cabin_info_list = _ensure_list(
         itin_info.get("CabinInfoList", {}).get("CabinInfo", [])
     )
-    cabin_summary = [
-        {
-            "cabin": ci.get("Cabin", ""),
-            "count": _safe_int(ci.get("Count")),
-            "authorized": _safe_int(ci.get("Authorized")),
-            "available": _safe_int(ci.get("Available")),
-            "destination": ci.get("Destination", ""),
-        }
-        for ci in cabin_info_list
-    ]
+    cabin_summary = [_cabin_summary_entry(ci) for ci in cabin_info_list]
 
     # Passengers
     passengers = []
