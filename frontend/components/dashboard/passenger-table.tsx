@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { fetchPassengers, fetchAudit } from "@/lib/api";
 import { useDebounce } from "@/lib/hooks";
-import type { PassengerRecord } from "@/lib/types";
+import type { PassengerRecord, PassengerSelection } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -43,7 +43,7 @@ interface PassengerTableProps {
   origin: string;
   date: string;
   snapshotSequence?: number | null;
-  onSelectPassenger?: (pnr: string) => void;
+  onSelectPassenger?: (selection: PassengerSelection) => void;
   filterCabin: FilterCabin;
   setFilterCabin: (v: FilterCabin) => void;
   filterStatus: FilterStatus;
@@ -662,7 +662,14 @@ export function PassengerTable({
                     "cursor-pointer transition-colors",
                     onSelectPassenger && "hover:bg-primary/5"
                   )}
-                  onClick={() => onSelectPassenger?.(p.pnr)}
+                  onClick={() =>
+                    onSelectPassenger?.({
+                      pnr: p.pnr,
+                      passengerId: p.passengerId,
+                      lastName: p.lastName,
+                      firstName: p.firstName,
+                    })
+                  }
                 >
                   <TableCell className="font-medium">
                     <span className={cn(

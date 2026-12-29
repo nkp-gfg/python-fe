@@ -44,7 +44,7 @@ import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from "reac
 import { useDebounce } from "@/lib/hooks";
 
 import { fetchDashboard, fetchFlightTree, fetchFlights, ingestFlight } from "@/lib/api";
-import type { FlightListItem } from "@/lib/types";
+import type { FlightListItem, PassengerSelection } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Badge } from "@/components/ui/badge";
@@ -145,7 +145,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
   const [mobileCalendarOpen, setMobileCalendarOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [selected, setSelected] = useState<FlightSelection | null>(initialSelection ?? null);
-  const [detailPnr, setDetailPnr] = useState<string | null>(null);
+  const [detailSelection, setDetailSelection] = useState<PassengerSelection | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [bottomView, setBottomView] = useState<DetailView | null>(null);
   const [activeTab, setActiveTab] = useState<"overview" | "commercial" | "readiness" | "exceptions" | "passengers" | "groups" | "standby" | "changes" | "history" | "reservations" | "activity" | "audit" | "journey" | "briefing" | "revenue" | "risk">("overview");
@@ -1733,8 +1733,8 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                           snapshotSequence={snapshotSequence}
                           dashboard={dashboard}
                           onClose={() => setBottomView(null)}
-                          onSelectPassenger={(pnr) => {
-                            setDetailPnr(pnr);
+                          onSelectPassenger={(selection) => {
+                            setDetailSelection(selection);
                             setDetailOpen(true);
                           }}
                         />
@@ -1797,8 +1797,8 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                         origin={effectiveSelected.origin}
                         date={effectiveSelected.date}
                         snapshotSequence={snapshotSequence}
-                        onSelectPassenger={(pnr) => {
-                          setDetailPnr(pnr);
+                        onSelectPassenger={(selection) => {
+                          setDetailSelection(selection);
                           setDetailOpen(true);
                         }}
                         filterCabin={filterCabin}
@@ -1913,7 +1913,12 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                                           key={m.passengerId || idx}
                                           onClick={() => {
                                             if (m.pnr) {
-                                              setDetailPnr(m.pnr);
+                                              setDetailSelection({
+                                                pnr: m.pnr,
+                                                passengerId: m.passengerId,
+                                                lastName: m.lastName,
+                                                firstName: m.firstName,
+                                              });
                                               setDetailOpen(true);
                                             }
                                           }}
@@ -2069,8 +2074,8 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                           flightNumber={effectiveSelected.flightNumber}
                           origin={effectiveSelected.origin}
                           date={effectiveSelected.date}
-                          onSelectPassenger={(pnr) => {
-                            setDetailPnr(pnr);
+                          onSelectPassenger={(selection) => {
+                            setDetailSelection(selection);
                             setDetailOpen(true);
                           }}
                         />
@@ -2119,7 +2124,10 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                     flightNumber={effectiveSelected.flightNumber}
                     origin={effectiveSelected.origin}
                     date={effectiveSelected.date}
-                    pnr={detailPnr}
+                    pnr={detailSelection?.pnr ?? null}
+                    passengerId={detailSelection?.passengerId}
+                    lastName={detailSelection?.lastName}
+                    firstName={detailSelection?.firstName}
                   />
                 </>
               )}

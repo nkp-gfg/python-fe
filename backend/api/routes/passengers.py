@@ -474,6 +474,52 @@ def get_passenger_by_pnr(
     }
 
 
+def _norm(value):
+    return (value or "").strip().upper()
+
+
+def _select_stored_passenger(rows, passenger_id, first_name, last_name):
+    """Pick exactly one manifest row on a record locator, or raise.
+
+    A record locator can hold several travelers, so it is never enough on its
+    own to identify one person once the booking has more than one row.
+    """
+    if passenger_id:
+        candidates = [r for r in rows if _norm(r.get("passengerId")) == _norm(passenger_id)]
+    elif first_name or last_name:
+        if not last_name:
+            raise HTTPException(
+                status_code=400, detail="last_name is required with first_name")
+        candidates = [
+            r for r in rows
+            if _norm(r.get("lastName")) == _norm(last_name)
+            and (not first_name or _norm(r.get("firstName")) == _norm(first_name))
+        ]
+    else:
+        candidates = rows
+
+    if not candidates:
+        raise HTTPException(
+            status_code=404, detail="Passenger not found on this record locator")
+    if len(candidates) > 1:
+        raise HTTPException(
+            status_code=409,
+            detail="Record locator has more than one matching traveler — pass passenger_id",
+        )
+    return candidates[0]
+
+
+def _is_same_passenger(live, stored):
+    stored_id = _norm(stored.get("passengerId"))
+    live_id = _norm(live.get("passengerId"))
+    if stored_id and live_id:
+        return stored_id == live_id
+    return (
+        _norm(live.get("lastName")) == _norm(stored.get("lastName"))
+        and _norm(live.get("firstName")) == _norm(stored.get("firstName"))
+    )
+
+
 @router.get("/{flight_number}/passengers/{pnr}/detail")
 def get_passenger_detail(
     flight_number: str,
@@ -481,6 +527,12 @@ def get_passenger_detail(
     origin: str = Query(..., description="Departure airport code"),
     date: str = Query(..., description="Departure date YYYY-MM-DD"),
     airline: str = Query("GF", description="Airline code"),
+    passenger_id: str | None = Query(
+        None, description="Sabre PassengerID of the selected traveler"),
+    first_name: str | None = Query(
+        None, description="First name of the selected traveler"),
+    last_name: str | None = Query(
+        None, description="Last name of the selected traveler"),
 ):
     """Fetch detailed passenger data from Sabre in real-time.
 
@@ -488,30 +540,33 @@ def get_passenger_detail(
     baggage routing, full itinerary, check-in requirements, DOCS/passport,
     Timatic validation, and ancillary purchases.
 
-    Requires the passenger's PNR. Looks up the last name from the
-    stored passenger list automatically.
+    The traveler is identified by ``passenger_id`` (or ``first_name`` and
+    ``last_name``) within the PNR on the stored passenger list for the
+    requested origin. Either may be omitted only when the PNR holds a single
+    traveler. ``passengers[0]`` in the response is always that traveler; any
+    other rows Sabre returned follow it.
     """
     validate_date(date)
     validate_origin(origin)
     db = get_db()
-    # Look up last name from stored passenger list
-    query = {"flightNumber": flight_number, "passengers.pnr": pnr}
-    if date:
-        query["departureDate"] = date
+    query = {
+        "flightNumber": flight_number,
+        "departureDate": date,
+        "origin": origin,
+        "passengers.pnr": pnr,
+    }
     pl_doc = db["passenger_list"].find_one(query, sort=[("fetchedAt", -1)])
     if not pl_doc:
         raise HTTPException(
             status_code=404,
             detail="PNR not found in passenger list — ingest the flight first",
         )
-    matching = [p for p in pl_doc.get("passengers", []) if p.get("pnr") == pnr]
-    if not matching:
-        raise HTTPException(status_code=404, detail="PNR not found")
-    last_name = matching[0].get("lastName", "")
-    if not last_name:
+    on_locator = [p for p in pl_doc.get("passengers", []) if p.get("pnr") == pnr]
+    selected = _select_stored_passenger(on_locator, passenger_id, first_name, last_name)
+    selected_last_name = selected.get("lastName", "")
+    if not selected_last_name:
         raise HTTPException(
-            status_code=400, detail="Could not determine last name for PNR")
-    first_name = matching[0].get("firstName", "")
+            status_code=400, detail="Could not determine last name for passenger")
 
     try:
         with SabreClient() as client:
@@ -520,8 +575,9 @@ def get_passenger_detail(
                 flight_number=flight_number,
                 departure_date=date,
                 origin=origin,
-                last_name=last_name,
-                first_name=first_name or None,
+                last_name=selected_last_name,
+                first_name=selected.get("firstName") or None,
+                passenger_id=selected.get("passengerId") or None,
                 pnr=pnr,
             )
     except SabreError as e:
@@ -529,4 +585,19 @@ def get_passenger_detail(
 
     result = convert_passenger_data(
         raw_data, airline, flight_number, date, origin)
+    live_rows = result.get("passengers", [])
+    match = next((p for p in live_rows if _is_same_passenger(p, selected)), None)
+    if match is None:
+        logger.warning(
+            "passenger_detail_selected_missing",
+            flight_number=flight_number,
+            pnr=pnr,
+            returned=len(live_rows),
+        )
+        raise HTTPException(
+            status_code=502,
+            detail="Sabre did not return the selected passenger",
+        )
+    result["passengers"] = [match] + [p for p in live_rows if p is not match]
+    result["selectedPassengerId"] = match.get("passengerId") or selected.get("passengerId", "")
     return result

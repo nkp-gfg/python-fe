@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchPassengers } from "@/lib/api";
-import type { PassengerRecord, FlightDashboard } from "@/lib/types";
+import type { PassengerRecord, PassengerSelection, FlightDashboard } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
@@ -46,7 +46,7 @@ interface BottomDetailPanelProps {
   snapshotSequence?: number | null;
   dashboard: FlightDashboard;
   onClose: () => void;
-  onSelectPassenger?: (pnr: string) => void;
+  onSelectPassenger?: (selection: PassengerSelection) => void;
 }
 
 const VIEW_CONFIG: Record<DetailView, { title: string; icon: React.ReactNode; description: string }> = {
@@ -336,7 +336,14 @@ export function BottomDetailPanel({
                     "text-xs cursor-pointer hover:bg-muted/50 transition-colors",
                     p.hasInfant && "bg-teal-50/30 dark:bg-teal-950/10"
                   )}
-                  onClick={() => onSelectPassenger?.(p.pnr)}
+                  onClick={() =>
+                    onSelectPassenger?.({
+                      pnr: p.pnr,
+                      passengerId: p.passengerId,
+                      lastName: p.lastName,
+                      firstName: p.firstName,
+                    })
+                  }
                 >
                   <TableCell className="py-1 px-2 text-muted-foreground">{idx + 1}</TableCell>
                   <TableCell className="py-1 px-2 font-medium">
