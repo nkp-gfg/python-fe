@@ -120,6 +120,7 @@ const AuditPanel = dynamic(() => import("@/components/dashboard/audit-panel").th
 const PhaseJourney = dynamic(() => import("@/components/dashboard/phase-journey").then(m => m.PhaseJourney));
 
 import { getStatusColor, ScheduleDelay, type FlightSelection } from "@/components/dashboard/workbench-utils";
+import { formatClock } from "@/lib/clock";
 
 interface FlightWorkbenchProps {
   initialSelection?: FlightSelection;
@@ -1646,7 +1647,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                               </div>
                               {/* Departure time */}
                               <div className="text-center">
-                                <p className="text-sm font-semibold">{dashboard.schedule.scheduledDeparture?.slice(-8, -3) || "—"}</p>
+                                <p className="text-sm font-semibold">{formatClock(dashboard.schedule.scheduledDeparture)}</p>
                                 <p className="text-[10px] text-muted-foreground">Depart</p>
                               </div>
                               {/* Arrow + duration */}
@@ -1663,7 +1664,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                               </div>
                               {/* Arrival time */}
                               <div className="text-center">
-                                <p className="text-sm font-semibold">{dashboard.schedule.scheduledArrival?.slice(-8, -3) || "—"}</p>
+                                <p className="text-sm font-semibold">{formatClock(dashboard.schedule.scheduledArrival)}</p>
                                 <p className="text-[10px] text-muted-foreground">Arrive</p>
                               </div>
                               {/* Destination */}
@@ -1686,7 +1687,7 @@ export function FlightWorkbench({ initialSelection }: FlightWorkbenchProps) {
                                     <span className="font-medium text-foreground">{seg.origin}</span>
                                     <ArrowRight className="h-2.5 w-2.5" />
                                     <span className="font-medium text-foreground">{seg.destination}</span>
-                                    <span>{seg.departureDateTime?.slice(-8, -3)} → {seg.arrivalDateTime?.slice(-8, -3)}</span>
+                                    <span>{formatClock(seg.departureDateTime)} → {formatClock(seg.arrivalDateTime)}</span>
                                     <span>{seg.aircraftType}</span>
                                     {seg.elapsedTime && <span>({seg.elapsedTime})</span>}
                                   </div>

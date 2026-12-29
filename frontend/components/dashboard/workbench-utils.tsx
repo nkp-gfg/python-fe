@@ -1,3 +1,4 @@
+import { clockDelayMinutes, formatClock } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 
 /** Shared flight selection shape used across workbench sub-components */
@@ -46,27 +47,12 @@ export function getStatusColor(status: string) {
 
 /** Compact schedule / delay indicator for the flight header KPI strip */
 export function ScheduleDelay({ schedule }: { schedule?: { scheduledDeparture?: string; estimatedDeparture?: string; scheduledArrival?: string; estimatedArrival?: string } }) {
-  if (!schedule?.scheduledDeparture) return <span>STD {"\u2014"}</span>;
+  const stdTime = formatClock(schedule?.scheduledDeparture);
+  const delayMin = clockDelayMinutes(schedule?.scheduledDeparture, schedule?.estimatedDeparture);
 
-  const std = schedule.scheduledDeparture;
-  const etd = schedule.estimatedDeparture;
+  if (!delayMin) return <span>STD {stdTime}</span>;
 
-  const stdTime = std.slice(-8, -3);
-
-  if (!etd || etd === std) {
-    return <span>STD {stdTime}</span>;
-  }
-
-  const parseMinutes = (t: string) => {
-    const hhmm = t.slice(-8, -3);
-    const [h, m] = hhmm.split(":").map(Number);
-    return h * 60 + m;
-  };
-  const delayMin = parseMinutes(etd) - parseMinutes(std);
-
-  if (delayMin === 0) return <span>STD {stdTime}</span>;
-
-  const etdTime = etd.slice(-8, -3);
+  const etdTime = formatClock(schedule?.estimatedDeparture);
   const sign = delayMin > 0 ? "+" : "";
 
   return (
