@@ -3,6 +3,7 @@
 import structlog
 from fastapi import APIRouter, HTTPException, Query
 from backend.api.database import get_db
+from backend.api.passenger_identity import UniqueLookup, passenger_key_of
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
 from backend.sabre.client import SabreClient, SabreError
@@ -20,7 +21,7 @@ def _strip_id(doc):
 
 
 def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_sequence=None):
-    """Build PNR+lastName → {nationality, specialMeal, wheelchairCode, ffTier...} lookup from reservations."""
+    """Build PNR+lastName+firstName → {nationality, specialMeal, wheelchairCode, ffTier...} lookup from reservations."""
     if snapshot_sequence:
         res_doc = get_snapshot_data_as_of(
             db,
@@ -36,12 +37,12 @@ def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_seq
             res_query["departureDate"] = date
         res_doc = db["reservations"].find_one(
             res_query, sort=[("fetchedAt", -1)])
-    lookup = {}
+    lookup = UniqueLookup()
     if res_doc:
         for rv in res_doc.get("reservations", []):
             pnr = rv.get("pnr", "")
             for p in rv.get("passengers", []):
-                key = (pnr, p.get("lastName", "").upper())
+                key = passenger_key_of(p, pnr=pnr)
                 entry = {}
                 nat = p.get("nationality", "")
                 if nat:
@@ -61,8 +62,7 @@ def _build_nationality_lookup(db, flight_number, date, origin=None, snapshot_seq
                 ff_status = p.get("ffStatus", "")
                 if ff_status:
                     entry["ffStatus"] = ff_status
-                if entry:
-                    lookup[key] = entry
+                lookup.add(key, entry)
     return lookup
 
 
@@ -111,8 +111,7 @@ def get_passengers(
     )
     passengers = doc.get("passengers", [])
     for p in passengers:
-        key = (p.get("pnr", ""), p.get("lastName", "").upper())
-        enrichment = nat_lookup.get(key, {})
+        enrichment = nat_lookup.get(passenger_key_of(p), {})
         p["nationality"] = enrichment.get("nationality", "")
         if "specialMeal" in enrichment:
             p["specialMeal"] = enrichment["specialMeal"]

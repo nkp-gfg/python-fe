@@ -7,6 +7,7 @@ from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
 from backend.api.database import get_db
+from backend.api.passenger_identity import UniqueLookup, passenger_key_of
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
 
@@ -99,17 +100,16 @@ def _tree_badges_all(*items):
 
 
 def _build_gender_lookup(reservation_doc):
-    """Build a PNR+lastName → gender map from reservation DOCSEntry data."""
-    lookup = {}
+    """Build a PNR+lastName+firstName → gender map from reservation DOCSEntry data."""
+    lookup = UniqueLookup()
     if not reservation_doc:
         return lookup
     for res in reservation_doc.get("reservations", []):
         pnr = res.get("pnr", "")
+        if not pnr:
+            continue
         for pax in res.get("passengers", []):
-            gender = pax.get("gender", "")
-            if gender and pnr:
-                key = (pnr, pax.get("lastName", "").upper())
-                lookup[key] = gender
+            lookup.add(passenger_key_of(pax, pnr=pnr), pax.get("gender", ""))
     return lookup
 
 
@@ -156,9 +156,7 @@ def _analyze_passengers(passengers, gender_lookup=None):
         is_male = False
         is_female = False
         if gender_lookup:
-            pnr = p.get("pnr", "")
-            last_name = p.get("lastName", "").upper()
-            gender = gender_lookup.get((pnr, last_name), "")
+            gender = gender_lookup.get(passenger_key_of(p), "")
             is_male = gender == "M"
             is_female = gender in ("F", "FI")
 
