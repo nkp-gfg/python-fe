@@ -6,12 +6,12 @@ Provides:
 
 import json
 import logging
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from backend.api import query_pool
 from backend.api.database import get_db
 from backend.api.postgres import query_all
 from backend.api.validators import validate_date, validate_flight_number
@@ -255,11 +255,10 @@ def compare_flight_data(
         validate_date(date)
 
     # Query both databases in parallel
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pg_future = pool.submit(_fetch_pg, flight_number, date, origin, seq)
-        mongo_future = pool.submit(_fetch_mongo, flight_number, date, origin)
-        pg_row = pg_future.result()
-        mongo_doc = mongo_future.result()
+    pg_future = query_pool.submit(_fetch_pg, flight_number, date, origin, seq)
+    mongo_future = query_pool.submit(_fetch_mongo, flight_number, date, origin)
+    pg_row = pg_future.result()
+    mongo_doc = mongo_future.result()
 
     pg_found = pg_row is not None
     mongo_found = mongo_doc is not None
@@ -582,12 +581,11 @@ def compare_passenger_data(
     if date:
         validate_date(date)
 
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        pg_future = pool.submit(_fetch_pg, flight_number, date, origin, seq)
-        mongo_future = pool.submit(
-            _fetch_mongo_pax, flight_number, date, origin)
-        pg_row = pg_future.result()
-        mongo_doc = mongo_future.result()
+    pg_future = query_pool.submit(_fetch_pg, flight_number, date, origin, seq)
+    mongo_future = query_pool.submit(
+        _fetch_mongo_pax, flight_number, date, origin)
+    pg_row = pg_future.result()
+    mongo_doc = mongo_future.result()
 
     pg_found = pg_row is not None
     mongo_found = mongo_doc is not None
