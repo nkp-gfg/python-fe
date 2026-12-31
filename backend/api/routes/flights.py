@@ -2,10 +2,11 @@
 
 import time
 import structlog
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import as_completed
 from functools import lru_cache
 from fastapi import APIRouter, HTTPException, Query
 from pymongo.errors import PyMongoError
+from backend.api import query_pool
 from backend.api.database import get_db
 from backend.api.snapshot_versioning import get_snapshot_data_as_of
 from backend.api.validators import validate_date, validate_origin
@@ -1733,16 +1734,14 @@ def list_flights(
             result[k] = doc.get("flightSequenceNumber")
         return result
 
-    # Run all 4 aggregations in parallel threads
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        fs_future = executor.submit(_agg_flight_status)
-        pl_future = executor.submit(_agg_passenger_list)
-        sc_future = executor.submit(_agg_schedules)
-        fm_future = executor.submit(_agg_flight_meta)
-        fs_by_key = fs_future.result()
-        passenger_by_key = pl_future.result()
-        schedule_by_key = sc_future.result()
-        flight_meta_by_key = fm_future.result()
+    fs_future = query_pool.submit(_agg_flight_status)
+    pl_future = query_pool.submit(_agg_passenger_list)
+    sc_future = query_pool.submit(_agg_schedules)
+    fm_future = query_pool.submit(_agg_flight_meta)
+    fs_by_key = fs_future.result()
+    passenger_by_key = pl_future.result()
+    schedule_by_key = sc_future.result()
+    flight_meta_by_key = fm_future.result()
 
     # Sort by (departureDate, flightNumber)
     sorted_keys = sorted(fs_by_key.keys(), key=lambda k: (k[3], k[1]))
@@ -1907,7 +1906,7 @@ def _compute_transitions(prev_passengers, curr_passengers):
 
 
 def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_sequence=None):
-    """Fetch all dashboard data in parallel using ThreadPoolExecutor."""
+    """Fetch all dashboard data in parallel on the shared query pool."""
     query = {"flightNumber": flight_number}
     if origin:
         query["origin"] = origin
@@ -1984,24 +1983,22 @@ def _fetch_dashboard_data_parallel(db, flight_number, origin, date, snapshot_seq
         doc = db["flights"].find_one(fq, {"flightSequenceNumber": 1})
         return doc
 
-    # Run all queries in parallel
-    with ThreadPoolExecutor(max_workers=7) as executor:
-        futures = {
-            executor.submit(fetch_flight_status): "flight_status",
-            executor.submit(fetch_passenger_list): "passenger_list",
-            executor.submit(fetch_reservations): "reservations",
-            executor.submit(fetch_trip_reports): "trip_reports",
-            executor.submit(fetch_schedule): "schedule",
-            executor.submit(fetch_change_summary): "change_summary",
-            executor.submit(fetch_flight_meta): "flight_meta",
-        }
-        for future in as_completed(futures):
-            key = futures[future]
-            try:
-                results[key] = future.result()
-            except Exception as e:
-                logger.error(f"Error fetching {key}: {e}")
-                results[key] = None
+    futures = {
+        query_pool.submit(fetch_flight_status): "flight_status",
+        query_pool.submit(fetch_passenger_list): "passenger_list",
+        query_pool.submit(fetch_reservations): "reservations",
+        query_pool.submit(fetch_trip_reports): "trip_reports",
+        query_pool.submit(fetch_schedule): "schedule",
+        query_pool.submit(fetch_change_summary): "change_summary",
+        query_pool.submit(fetch_flight_meta): "flight_meta",
+    }
+    for future in as_completed(futures):
+        key = futures[future]
+        try:
+            results[key] = future.result()
+        except Exception as e:
+            logger.error(f"Error fetching {key}: {e}")
+            results[key] = None
 
     return results
 
